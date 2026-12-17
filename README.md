@@ -2,7 +2,7 @@
 
 A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) for Kazakhstan and Central Asia.
 
-> **Status: early development, not runnable end to end yet.** The API does not start yet (see [ROADMAP.md](ROADMAP.md), Phase 1), and the frontend is still the Next.js starter page.
+> **Status: early development.** The API runs and is tested, but it has known security gaps and no payments yet (see [ROADMAP.md](ROADMAP.md), Phase 2 onward). The frontend is still the Next.js starter page.
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -30,13 +30,29 @@ docker run -d --name usta-db -p 5432:5432 -e POSTGRES_PASSWORD=change-me -e POST
 ```bash
 cd backend
 python3.12 -m venv venv
-venv/bin/pip install -r requirements.txt
+venv/bin/pip install -r requirements-dev.txt   # or requirements.txt for runtime only
 cp .env.example .env        # then edit the values, especially SECRET_KEY and the database password
 venv/bin/alembic upgrade head
 venv/bin/uvicorn main:app --reload
 ```
 
-Once the API boots it serves on http://localhost:8000, with interactive docs at http://localhost:8000/docs.
+The API serves on http://localhost:8000, with interactive docs at http://localhost:8000/docs.
+
+New accounts start as `pending_verification` and cannot log in until email verification exists (Phase 2). For local testing, activate one by hand:
+
+```bash
+psql -d usta_marketplace -c "UPDATE users SET status = 'ACTIVE', is_verified = true WHERE email = 'you@example.com'"
+```
+
+**Checks** (the same ones CI runs):
+
+```bash
+venv/bin/ruff check . && venv/bin/ruff format --check .
+venv/bin/mypy
+venv/bin/pytest
+```
+
+The tests need a running PostgreSQL. They create and use a separate database, `usta_test` (override it with `TEST_POSTGRES_DB`), and never touch the database in `POSTGRES_DB`.
 
 **Migrations:** the schema is managed by Alembic (`backend/alembic/versions/`). After changing models in `backend/app/domain/`:
 
@@ -61,12 +77,15 @@ The app runs on http://localhost:3000. Other scripts: `npm run lint` and `npm ru
 ```
 backend/
   app/
+    api/deps.py         auth and database dependencies
     api/v1/endpoints/   HTTP routes
     domain/             SQLAlchemy models
     schemas/            Pydantic request and response models
     core/config.py      settings, read from backend/.env
+    core/security.py    password hashing (argon2) and JWTs
     db/                 engine, session, base model
   alembic/              migrations
+  tests/                pytest suite (needs PostgreSQL)
   main.py               FastAPI app
 frontend/
   src/app/              Next.js App Router

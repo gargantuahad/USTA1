@@ -1,260 +1,95 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.db.session import get_db
-from app.domain.user import User, UserRole, UserStatus, Profile
-from app.schemas.user import UserResponse, UserWithProfile, ProfileResponse, ProfileUpdate
-from app.api.v1.endpoints.auth import get_current_active_user, require_role
+from app.api.deps import CurrentUser, DbSession
+from app.api.v1.serializers import gig_list_item, gig_list_options, review_list_item
+from app.domain.marketplace import Gig, GigStatus, Review
+from app.domain.user import Profile, User, UserRole
+from app.schemas.common import PageParams
+from app.schemas.gig import GigListPage
+from app.schemas.review import ReviewPage
+from app.schemas.user import ProfileResponse, ProfileUpdate, PublicUserWithProfile
 
 router = APIRouter()
 
 
-@router.get("/me/profile", response_model=ProfileResponse)
-async def get_my_profile(
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Profile).where(Profile.user_id == current_user.id))
+async def _get_profile(db: DbSession, user_id: int) -> Profile:
+    result = await db.execute(select(Profile).where(Profile.user_id == user_id))
     profile = result.scalar_one_or_none()
-    
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    
-    return ProfileResponse(
-        id=profile.id,
-        user_id=profile.user_id,
-        full_name=profile.full_name,
-        avatar_url=profile.avatar_url,
-        bio=profile.bio,
-        country=profile.country,
-        city=profile.city,
-        languages=profile.languages,
-        seller_level=profile.seller_level,
-        rating=profile.rating,
-        review_count=profile.review_count,
-        completed_orders=profile.completed_orders,
-        response_time_hours=profile.response_time_hours,
-        on_time_delivery_rate=profile.on_time_delivery_rate,
-        created_at=profile.created_at,
-        updated_at=profile.updated_at,
-    )
+    if profile is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
+    return profile
+
+
+@router.get("/me/profile", response_model=ProfileResponse)
+async def get_my_profile(current_user: CurrentUser, db: DbSession) -> Profile:
+    return await _get_profile(db, current_user.id)
 
 
 @router.patch("/me/profile", response_model=ProfileResponse)
-async def update_my_profile(
-    profile_data: ProfileUpdate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Profile).where(Profile.user_id == current_user.id))
-    profile = result.scalar_one_or_none()
-    
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    
-    update_data = profile_data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
+async def update_my_profile(profile_data: ProfileUpdate, current_user: CurrentUser, db: DbSession) -> Profile:
+    profile = await _get_profile(db, current_user.id)
+    for field, value in profile_data.model_dump(exclude_unset=True).items():
         setattr(profile, field, value)
-    
     await db.commit()
     await db.refresh(profile)
-    
-    return ProfileResponse(
-        id=profile.id,
-        user_id=profile.user_id,
-        full_name=profile.full_name,
-        avatar_url=profile.avatar_url,
-        bio=profile.bio,
-        country=profile.country,
-        city=profile.city,
-        languages=profile.languages,
-        seller_level=profile.seller_level,
-        rating=profile.rating,
-        review_count=profile.review_count,
-        completed_orders=profile.completed_orders,
-        response_time_hours=profile.response_time_hours,
-        on_time_delivery_rate=profile.on_time_delivery_rate,
-        created_at=profile.created_at,
-        updated_at=profile.updated_at,
-    )
+    return profile
 
 
-@router.get("/{user_id}", response_model=UserWithProfile)
-async def get_user_by_id(
-    user_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(
-        select(User)
-        .options(selectinload(User.profile))
-        .where(User.id == user_id)
-    )
+async def _get_user(db: DbSession, user_id: int) -> User:
+    result = await db.execute(select(User).options(selectinload(User.profile)).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
-    return UserWithProfile(
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return user
+
+
+@router.get("/{user_id}", response_model=PublicUserWithProfile)
+async def get_user_by_id(user_id: int, db: DbSession) -> PublicUserWithProfile:
+    user = await _get_user(db, user_id)
+    return PublicUserWithProfile(
         id=user.id,
-        email=user.email,
         role=user.role,
-        status=user.status,
-        is_verified=user.is_verified,
-        last_login_at=user.last_login_at,
         created_at=user.created_at,
-        updated_at=user.updated_at,
-        profile=ProfileResponse(
-            id=user.profile.id,
-            user_id=user.profile.user_id,
-            full_name=user.profile.full_name,
-            avatar_url=user.profile.avatar_url,
-            bio=user.profile.bio,
-            country=user.profile.country,
-            city=user.profile.city,
-            languages=user.profile.languages,
-            seller_level=user.profile.seller_level,
-            rating=user.profile.rating,
-            review_count=user.profile.review_count,
-            completed_orders=user.profile.completed_orders,
-            response_time_hours=user.profile.response_time_hours,
-            on_time_delivery_rate=user.profile.on_time_delivery_rate,
-            created_at=user.profile.created_at,
-            updated_at=user.profile.updated_at,
-        ) if user.profile else None
+        profile=ProfileResponse.model_validate(user.profile) if user.profile else None,
     )
 
 
-@router.get("/{user_id}/gigs")
-async def get_user_gigs(
-    user_id: int,
-    page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1, le=100),
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    from app.domain.gig import Gig, GigStatus
-    from app.schemas.marketplace import GigListItem
-    
-    # Check user exists and is a seller
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
+@router.get("/{user_id}/gigs", response_model=GigListPage)
+async def get_user_gigs(user_id: int, db: DbSession, params: Annotated[PageParams, Query()]) -> GigListPage:
+    user = await _get_user(db, user_id)
     if user.role != UserRole.SELLER:
-        raise HTTPException(status_code=400, detail="User is not a seller")
-    
-    # Get gigs
-    offset = (page - 1) * limit
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not a seller")
+
+    where = (Gig.seller_id == user_id, Gig.status == GigStatus.ACTIVE)
+    total = (await db.execute(select(func.count(Gig.id)).where(*where))).scalar_one()
     result = await db.execute(
         select(Gig)
-        .where(Gig.seller_id == user_id, Gig.status == GigStatus.ACTIVE)
+        .options(*gig_list_options())
+        .where(*where)
         .order_by(Gig.created_at.desc())
-        .offset(offset)
-        .limit(limit)
+        .offset(params.offset)
+        .limit(params.limit)
     )
-    gigs = result.scalars().all()
-    
-    # Get total count
-    total_result = await db.execute(
-        select(func.count(Gig.id)).where(Gig.seller_id == user_id, Gig.status == GigStatus.ACTIVE)
-    )
-    total = total_result.scalar()
-    
-    items = []
-    for gig in gigs:
-        # Get main image
-        main_image = gig.gallery_images[0] if gig.gallery_images else None
-        
-        # Get min price from packages
-        min_price = min(p.price for p in gig.packages) if gig.packages else 0
-        currency = gig.packages[0].currency if gig.packages else "KZT"
-        
-        items.append(GigListItem(
-            id=gig.id,
-            title=gig.title,
-            description=gig.description,
-            seller_id=gig.seller_id,
-            category_id=gig.category_id,
-            status=gig.status,
-            rating=gig.rating,
-            review_count=gig.review_count,
-            view_count=gig.view_count,
-            min_price=min_price,
-            currency=currency,
-            delivery_days=gig.delivery_time_days,
-            tags=gig.tags,
-            main_image=main_image,
-            seller_name=user.profile.full_name if user.profile else user.email,
-            seller_avatar=user.profile.avatar_url if user.profile else None,
-            seller_level=user.profile.seller_level if user.profile else 0,
-            created_at=gig.created_at,
-        ))
-    
-    return {
-        "items": items,
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "total_pages": (total + limit - 1) // limit,
-    }
+    items = [gig_list_item(gig) for gig in result.scalars().all()]
+    return GigListPage.build(items, total, params)
 
 
-@router.get("/{user_id}/reviews")
-async def get_user_reviews(
-    user_id: int,
-    page: int = Query(1, ge=1),
-    limit: int = Query(20, ge=1, le=100),
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    from app.domain.gig import Review
-    from app.schemas.review import ReviewListItem
-    
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
-    offset = (page - 1) * limit
+@router.get("/{user_id}/reviews", response_model=ReviewPage)
+async def get_user_reviews(user_id: int, db: DbSession, params: Annotated[PageParams, Query()]) -> ReviewPage:
+    await _get_user(db, user_id)
+    where = (Review.seller_id == user_id, Review.is_public.is_(True))
+    total = (await db.execute(select(func.count(Review.id)).where(*where))).scalar_one()
     result = await db.execute(
         select(Review)
-        .where(Review.seller_id == user_id, Review.is_public == True)
+        .options(selectinload(Review.reviewer).selectinload(User.profile))
+        .where(*where)
         .order_by(Review.created_at.desc())
-        .offset(offset)
-        .limit(limit)
+        .offset(params.offset)
+        .limit(params.limit)
     )
-    reviews = result.scalars().all()
-    
-    total_result = await db.execute(
-        select(func.count(Review.id)).where(Review.seller_id == user_id, Review.is_public == True)
-    )
-    total = total_result.scalar()
-    
-    items = []
-    for review in reviews:
-        reviewer_result = await db.execute(select(User).where(User.id == review.reviewer_id))
-        reviewer = reviewer_result.scalar_one()
-        reviewer_profile_result = await db.execute(select(Profile).where(Profile.user_id == reviewer.id))
-        reviewer_profile = reviewer_profile_result.scalar_one_or_none()
-        
-        items.append(ReviewListItem(
-            id=review.id,
-            order_id=review.order_id,
-            gig_id=review.gig_id,
-            reviewer_id=review.reviewer_id,
-            rating=review.rating,
-            comment=review.comment,
-            created_at=review.created_at,
-            reviewer_name=reviewer_profile.full_name if reviewer_profile else reviewer.email,
-            reviewer_avatar=reviewer_profile.avatar_url if reviewer_profile else None,
-        ))
-    
-    return {
-        "items": items,
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "total_pages": (total + limit - 1) // limit,
-    }
+    items = [review_list_item(review) for review in result.scalars().all()]
+    return ReviewPage.build(items, total, params)

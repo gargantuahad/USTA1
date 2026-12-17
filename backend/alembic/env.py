@@ -1,19 +1,17 @@
-import sys
 import os
+import sys
 from logging.config import fileConfig
 
-from sqlalchemy import create_engine
-from sqlalchemy import pool
+from sqlalchemy import create_engine, pool
 
 from alembic import context
 
 # Add the app directory to the path
-sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
+import app.domain  # noqa: F401  (registers every model on Base.metadata)
 from app.core.config import settings
 from app.db.session import Base
-from app.domain.user import User, Profile
-from app.domain.marketplace import Category, Gig, GigPackage, Order, Review, Message, Transaction, Favorite, Notification, Dispute
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -75,9 +73,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+        context.configure(connection=connection, target_metadata=target_metadata)
 
         with context.begin_transaction():
             context.run_migrations()

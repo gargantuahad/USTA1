@@ -1,224 +1,149 @@
-from typing import Annotated, List
-from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from typing import Annotated, Any, cast
+
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, or_
 from sqlalchemy.orm import selectinload
 
-from app.db.session import get_db
-from app.domain.user import User, UserRole
-from app.domain.gig import Message, Order, OrderStatus
-from app.schemas.message import MessageCreate, MessageResponse, MessageListItem, MessageSearchFilters, MessageSearchResponse
-from app.api.v1.endpoints.auth import get_current_active_user
+from app.api.deps import CurrentUser, DbSession
+from app.api.v1.serializers import display_name
+from app.application.notifications import notify
+from app.domain.marketplace import Message, Order
+from app.domain.user import User
+from app.schemas.message import (
+    MessageCreate,
+    MessageListItem,
+    MessageResponse,
+    MessageSearchFilters,
+    MessageSearchResponse,
+)
+from app.utils.time import utcnow
 
 router = APIRouter()
 
 
+async def _get_order_as_party(db: AsyncSession, order_id: int, user: User) -> Order:
+    order = await db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if user.id not in (order.buyer_id, order.seller_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    return order
+
+
 @router.post("", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
-async def send_message(
-    message_data: MessageCreate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    # Verify order exists
-    result = await db.execute(
-        select(Order).where(Order.id == message_data.order_id)
-    )
-    order = result.scalar_one_or_none()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    # Check if user is part of the order
-    if order.buyer_id != current_user.id and order.seller_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized to message in this order")
-    
-    # Verify receiver is the other party
+async def send_message(message_data: MessageCreate, current_user: CurrentUser, db: DbSession) -> Message:
+    order = await _get_order_as_party(db, message_data.order_id, current_user)
     expected_receiver = order.seller_id if order.buyer_id == current_user.id else order.buyer_id
     if message_data.receiver_id != expected_receiver:
-        raise HTTPException(status_code=400, detail="Invalid receiver")
-    
-    # Create message
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid receiver")
+
     message = Message(
-        order_id=message_data.order_id,
+        order_id=order.id,
         sender_id=current_user.id,
-        receiver_id=message_data.receiver_id,
+        receiver_id=expected_receiver,
         content=message_data.content,
         attachments=message_data.attachments,
     )
     db.add(message)
-    
-    # Create notification for receiver
-    notification = Notification(
-        user_id=message_data.receiver_id,
+    await db.flush()  # assigns message.id
+    notify(
+        db,
+        user_id=expected_receiver,
         type="new_message",
         title="New Message",
-        message=f"New message from {current_user.profile.full_name if current_user.profile else current_user.email}",
-        related_entity_type="message",
-        related_entity_id=message.id,
+        message=f"New message from {display_name(current_user)}",
+        entity_type="message",
+        entity_id=message.id,
         action_url=f"/orders/{order.id}#messages",
     )
-    db.add(notification)
-    
     await db.commit()
-    await db.refresh(message)
-    
-    # Load sender for response
-    result = await db.execute(
-        select(Message)
-        .options(selectinload(Message.sender).selectinload(User.profile))
-        .where(Message.id == message.id)
-    )
-    message = result.scalar_one()
-    
-    return MessageResponse.model_validate(message)
+    return message
 
 
 @router.get("", response_model=MessageSearchResponse)
 async def get_messages(
-    filters: Annotated[MessageSearchFilters, Query()],
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
+    filters: Annotated[MessageSearchFilters, Query()], current_user: CurrentUser, db: DbSession
+) -> MessageSearchResponse:
     query = select(Message).where(
         or_(Message.sender_id == current_user.id, Message.receiver_id == current_user.id)
     )
-    
-    if filters.order_id:
+    if filters.order_id is not None:
         query = query.where(Message.order_id == filters.order_id)
-    
     if filters.is_read is not None:
-        query = query.where(Message.is_read == filters.is_read)
-    
-    # Count total
-    count_query = select(func.count()).select_from(query.subquery())
-    total_result = await db.execute(count_query)
-    total = total_result.scalar()
-    
-    # Count unread
-    unread_query = select(func.count()).where(
-        Message.receiver_id == current_user.id,
-        Message.is_read == False
+        query = query.where(Message.is_read.is_(filters.is_read))
+
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
+    unread_count = (
+        await db.execute(
+            select(func.count(Message.id)).where(
+                Message.receiver_id == current_user.id, Message.is_read.is_(False)
+            )
+        )
+    ).scalar_one()
+
+    result = await db.execute(
+        query.options(selectinload(Message.sender).selectinload(User.profile))
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .offset(filters.offset)
+        .limit(filters.limit)
     )
-    unread_result = await db.execute(unread_query)
-    unread_count = unread_result.scalar()
-    
-    # Paginate
-    offset = (filters.page - 1) * filters.limit
-    query = query.order_by(Message.created_at.desc()).offset(offset).limit(filters.limit)
-    
-    # Load relationships
-    query = query.options(
-        selectinload(Message.sender).selectinload(User.profile),
-        selectinload(Message.order).selectinload(Order.gig),
-    )
-    
-    result = await db.execute(query)
-    messages = result.scalars().all()
-    
-    items = []
-    for msg in messages:
-        items.append(MessageListItem(
+    items = [
+        MessageListItem(
             id=msg.id,
             order_id=msg.order_id,
             sender_id=msg.sender_id,
+            receiver_id=msg.receiver_id,
             content=msg.content,
             is_read=msg.is_read,
             created_at=msg.created_at,
-            sender_name=msg.sender.profile.full_name if msg.sender.profile else msg.sender.email,
+            sender_name=display_name(msg.sender),
             sender_avatar=msg.sender.profile.avatar_url if msg.sender.profile else None,
-        ))
-    
-    return MessageSearchResponse(
-        items=items,
-        total=total,
-        page=filters.page,
-        limit=filters.limit,
-        total_pages=(total + filters.limit - 1) // filters.limit,
-        unread_count=unread_count,
-    )
+        )
+        for msg in result.scalars().all()
+    ]
+    return MessageSearchResponse.build(items, total, filters, unread_count=unread_count)
 
 
-@router.get("/order/{order_id}", response_model=List[MessageResponse])
-async def get_order_messages(
-    order_id: int,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    # Verify order exists and user is part of it
-    result = await db.execute(select(Order).where(Order.id == order_id))
-    order = result.scalar_one_or_none()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    if order.buyer_id != current_user.id and order.seller_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
+@router.get("/order/{order_id}", response_model=list[MessageResponse])
+async def get_order_messages(order_id: int, current_user: CurrentUser, db: DbSession) -> list[Message]:
+    # TODO(Phase 2): paginate long conversations.
+    await _get_order_as_party(db, order_id, current_user)
     result = await db.execute(
         select(Message)
-        .options(
-            selectinload(Message.sender).selectinload(User.profile),
-            selectinload(Message.receiver).selectinload(User.profile),
-        )
         .where(Message.order_id == order_id)
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.asc(), Message.id.asc())
     )
-    messages = result.scalars().all()
-    
-    return [MessageResponse.model_validate(m) for m in messages]
+    return list(result.scalars().all())
 
 
 @router.patch("/{message_id}/read", response_model=MessageResponse)
-async def mark_message_read(
-    message_id: int,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Message).where(Message.id == message_id))
-    message = result.scalar_one_or_none()
-    if not message:
-        raise HTTPException(status_code=404, detail="Message not found")
-    
+async def mark_message_read(message_id: int, current_user: CurrentUser, db: DbSession) -> Message:
+    message = await db.get(Message, message_id)
+    if message is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Message not found")
     if message.receiver_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
     if not message.is_read:
         message.is_read = True
-        message.read_at = datetime.utcnow()
+        message.read_at = utcnow()
         await db.commit()
-        await db.refresh(message)
-    
-    return MessageResponse.model_validate(message)
+    return message
 
 
 @router.post("/order/{order_id}/read-all")
 async def mark_all_order_messages_read(
-    order_id: int,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    # Verify order exists and user is part of it
-    result = await db.execute(select(Order).where(Order.id == order_id))
-    order = result.scalar_one_or_none()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    if order.buyer_id != current_user.id and order.seller_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
-    # Mark all unread messages in this order as read
+    order_id: int, current_user: CurrentUser, db: DbSession
+) -> dict[str, int]:
+    await _get_order_as_party(db, order_id, current_user)
     result = await db.execute(
-        select(Message).where(
+        update(Message)
+        .where(
             Message.order_id == order_id,
             Message.receiver_id == current_user.id,
-            Message.is_read == False
+            Message.is_read.is_(False),
         )
+        .values(is_read=True, read_at=utcnow())
     )
-    messages = result.scalars().all()
-    
-    for msg in messages:
-        msg.is_read = True
-        msg.read_at = datetime.utcnow()
-    
     await db.commit()
-    
-    return {"marked_read": len(messages)}
+    return {"marked_read": cast(CursorResult[Any], result).rowcount}

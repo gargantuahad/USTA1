@@ -1,419 +1,248 @@
-from typing import Annotated, List
-from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, and_
-from sqlalchemy.orm import selectinload
+from typing import Annotated
 
-from app.db.session import get_db
-from app.domain.user import User, UserRole, UserStatus, Profile
-from app.domain.gig import Gig, GigStatus, Category, GigPackage, PackageType, GigImage, GigFAQ, GigRequirement
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import Select, delete, exists, func, or_, select, update
+from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.strategy_options import _AbstractLoad
+
+from app.api.deps import CurrentUser, DbSession, SellerUser
+from app.api.v1.serializers import gig_list_item, gig_list_options
+from app.domain.marketplace import Category, Gig, GigImage, GigPackage, GigStatus, Order
+from app.domain.user import Profile, User, UserRole
 from app.schemas.gig import (
-    GigCreate, GigUpdate, GigResponse, GigListItem, GigDetail,
-    GigSearchFilters, GigSearchResponse, GigStatusUpdate,
-    CategoryCreate, CategoryUpdate, CategoryResponse,
-    GigPackageCreate, GigPackageUpdate, GigPackageResponse,
+    CategoryResponse,
+    GigCreate,
+    GigPackageCreate,
+    GigPackageResponse,
+    GigPackageUpdate,
+    GigResponse,
+    GigSearchFilters,
+    GigSearchResponse,
+    GigStatusUpdate,
+    GigUpdate,
 )
-from app.api.v1.endpoints.auth import get_current_active_user, require_role
 
 router = APIRouter()
 
 
-@router.post("/categories", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)
-async def create_category(
-    category_data: CategoryCreate,
-    current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    category = Category(**category_data.model_dump())
-    db.add(category)
-    await db.commit()
-    await db.refresh(category)
-    return CategoryResponse.model_validate(category)
+def gig_detail_options() -> list[_AbstractLoad]:
+    """Loader options required by `GigResponse`."""
+    return [
+        selectinload(Gig.packages),
+        selectinload(Gig.images),
+        selectinload(Gig.category),
+        selectinload(Gig.seller).selectinload(User.profile),
+    ]
 
 
-@router.get("/categories", response_model=List[CategoryResponse])
-async def get_categories(
-    parent_id: Annotated[Optional[int], Query()] = None,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    query = select(Category).where(Category.is_active == True)
-    if parent_id is not None:
-        query = query.where(Category.parent_id == parent_id)
-    else:
-        query = query.where(Category.parent_id.is_(None))
-    
-    query = query.order_by(Category.sort_order, Category.name)
-    result = await db.execute(query)
-    categories = result.scalars().all()
-    
-    return [CategoryResponse.model_validate(c) for c in categories]
-
-
-@router.get("/categories/{category_id}", response_model=CategoryResponse)
-async def get_category(
-    category_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
+async def _load_gig_detail(db: DbSession, gig_id: int) -> Gig:
     result = await db.execute(
-        select(Category).options(selectinload(Category.children)).where(Category.id == category_id)
+        select(Gig)
+        .options(*gig_detail_options())
+        .where(Gig.id == gig_id)
+        .execution_options(populate_existing=True)
     )
-    category = result.scalar_one_or_none()
-    if not category:
-        raise HTTPException(status_code=404, detail="Category not found")
-    return CategoryResponse.model_validate(category)
+    gig = result.scalar_one_or_none()
+    if gig is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
+    return gig
 
 
-@router.patch("/categories/{category_id}", response_model=CategoryResponse)
-async def update_category(
-    category_id: int,
-    category_data: CategoryUpdate,
-    current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Category).where(Category.id == category_id))
-    category = result.scalar_one_or_none()
-    if not category:
-        raise HTTPException(status_code=404, detail="Category not found")
-    
-    update_data = category_data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(category, field, value)
-    
-    await db.commit()
-    await db.refresh(category)
-    return CategoryResponse.model_validate(category)
+async def _get_owned_gig(db: DbSession, gig_id: int, user: User) -> Gig:
+    gig = await db.get(Gig, gig_id)
+    if gig is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
+    if gig.seller_id != user.id and user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
+    return gig
 
 
-@router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_category(
-    category_id: int,
-    current_user: Annotated[User, Depends(require_role(UserRole.ADMIN))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Category).where(Category.id == category_id))
-    category = result.scalar_one_or_none()
-    if not category:
-        raise HTTPException(status_code=404, detail="Category not found")
-    
-    await db.delete(category)
-    await db.commit()
+async def _ensure_category(db: DbSession, category_id: int) -> None:
+    if await db.get(Category, category_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+
+
+def _package(data: GigPackageCreate, sort_order: int) -> GigPackage:
+    return GigPackage(**data.model_dump(), sort_order=sort_order)
 
 
 @router.post("", response_model=GigResponse, status_code=status.HTTP_201_CREATED)
-async def create_gig(
-    gig_data: GigCreate,
-    current_user: Annotated[User, Depends(require_role(UserRole.SELLER))],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    # Verify category exists
-    result = await db.execute(select(Category).where(Category.id == gig_data.category_id))
-    category = result.scalar_one_or_none()
-    if not category:
-        raise HTTPException(status_code=404, detail="Category not found")
-    
-    # Create gig
-    gig_dict = gig_data.model_dump(exclude={"packages", "images", "faqs", "requirements"})
-    gig = Gig(**gig_dict, seller_id=current_user.id, status=GigStatus.DRAFT)
-    db.add(gig)
-    await db.flush()
-    
-    # Create packages
-    for i, pkg_data in enumerate(gig_data.packages):
-        pkg = GigPackage(**pkg_data.model_dump(), gig_id=gig.id, sort_order=i)
-        db.add(pkg)
-    
-    # Create images
-    for i, img_data in enumerate(gig_data.images):
-        img = GigImage(**img_data.model_dump(), gig_id=gig.id, sort_order=i)
-        db.add(img)
-    
-    # Create FAQs
-    for i, faq_data in enumerate(gig_data.faqs):
-        faq = GigFAQ(**faq_data.model_dump(), gig_id=gig.id, sort_order=i)
-        db.add(faq)
-    
-    # Create requirements
-    for i, req_data in enumerate(gig_data.requirements):
-        req = GigRequirement(**req_data.model_dump(), gig_id=gig.id, sort_order=i)
-        db.add(req)
-    
-    await db.commit()
-    await db.refresh(gig)
-    
-    # Load relationships for response
-    result = await db.execute(
-        select(Gig)
-        .options(
-            selectinload(Gig.packages),
-            selectinload(Gig.images),
-            selectinload(Gig.faqs),
-            selectinload(Gig.requirements),
-            selectinload(Gig.category),
-            selectinload(Gig.seller).selectinload(User.profile),
-        )
-        .where(Gig.id == gig.id)
+async def create_gig(gig_data: GigCreate, current_user: SellerUser, db: DbSession) -> Gig:
+    await _ensure_category(db, gig_data.category_id)
+    package_types = [p.type for p in gig_data.packages]
+    if len(set(package_types)) != len(package_types):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Duplicate package type")
+
+    gig = Gig(
+        **gig_data.model_dump(exclude={"packages", "images", "faq"}),
+        faq=[item.model_dump() for item in gig_data.faq],
+        seller_id=current_user.id,
+        status=GigStatus.DRAFT,
     )
-    gig = result.scalar_one()
-    
-    return GigResponse.model_validate(gig)
+    gig.packages = [_package(p, i) for i, p in enumerate(gig_data.packages)]
+    gig.images = [GigImage(url=url, sort_order=i) for i, url in enumerate(gig_data.images)]
+    db.add(gig)
+    await db.commit()
+    return await _load_gig_detail(db, gig.id)
 
 
-@router.get("", response_model=GigSearchResponse)
-async def search_gigs(
-    filters: Annotated[GigSearchFilters, Query()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    query = select(Gig).where(Gig.status == GigStatus.ACTIVE)
-    
-    # Apply filters
+def _apply_filters(query: Select[tuple[Gig]], filters: GigSearchFilters) -> Select[tuple[Gig]]:
     if filters.query:
+        pattern = f"%{filters.query}%"
         query = query.where(
             or_(
-                Gig.title.ilike(f"%{filters.query}%"),
-                Gig.description.ilike(f"%{filters.query}%"),
+                Gig.title.ilike(pattern),
+                Gig.description.ilike(pattern),
                 Gig.tags.contains([filters.query]),
             )
         )
-    
-    if filters.category_id:
+    if filters.category_id is not None:
         query = query.where(Gig.category_id == filters.category_id)
-    
     if filters.min_price is not None or filters.max_price is not None:
-        # Join with packages to filter by price
-        from app.domain.gig import GigPackage
-        subquery = select(GigPackage.gig_id).where(GigPackage.is_active == True)
+        packages = select(GigPackage.gig_id).where(GigPackage.is_active.is_(True))
         if filters.min_price is not None:
-            subquery = subquery.where(GigPackage.price >= filters.min_price)
+            packages = packages.where(GigPackage.price >= filters.min_price)
         if filters.max_price is not None:
-            subquery = subquery.where(GigPackage.price <= filters.max_price)
-        query = query.where(Gig.id.in_(subquery))
-    
-    if filters.delivery_days:
+            packages = packages.where(GigPackage.price <= filters.max_price)
+        query = query.where(Gig.id.in_(packages))
+    if filters.delivery_days is not None:
         query = query.where(Gig.delivery_time_days <= filters.delivery_days)
-    
     if filters.seller_level is not None:
-        query = query.join(User.profile).where(Profile.seller_level >= filters.seller_level)
-    
+        sellers = select(Profile.user_id).where(Profile.seller_level >= filters.seller_level)
+        query = query.where(Gig.seller_id.in_(sellers))
     if filters.min_rating is not None:
         query = query.where(Gig.rating >= filters.min_rating)
-    
     if filters.tags:
         query = query.where(Gig.tags.contains(filters.tags))
-    
-    # Apply sorting
-    if filters.sort_by == "price_asc":
-        query = query.join(GigPackage).where(GigPackage.is_active == True).order_by(GigPackage.price.asc())
-    elif filters.sort_by == "price_desc":
-        query = query.join(GigPackage).where(GigPackage.is_active == True).order_by(GigPackage.price.desc())
-    elif filters.sort_by == "rating":
-        query = query.order_by(Gig.rating.desc())
-    elif filters.sort_by == "newest":
-        query = query.order_by(Gig.created_at.desc())
-    elif filters.sort_by == "delivery_time":
-        query = query.order_by(Gig.delivery_time_days.asc())
-    else:  # relevance
-        query = query.order_by(Gig.rating.desc(), Gig.review_count.desc(), Gig.created_at.desc())
-    
-    # Count total
-    count_query = select(func.count()).select_from(query.subquery())
-    total_result = await db.execute(count_query)
-    total = total_result.scalar()
-    
-    # Paginate
-    offset = (filters.page - 1) * filters.limit
-    query = query.offset(offset).limit(filters.limit)
-    
-    # Execute with relationships
-    query = query.options(
-        selectinload(Gig.category),
-        selectinload(Gig.seller).selectinload(User.profile),
-        selectinload(Gig.packages),
-        selectinload(Gig.images),
+    return query
+
+
+def _apply_sort(query: Select[tuple[Gig]], sort_by: str) -> Select[tuple[Gig]]:
+    # Cheapest active package per gig, as a correlated subquery (a join would duplicate gigs).
+    min_price = (
+        select(func.min(GigPackage.price))
+        .where(GigPackage.gig_id == Gig.id, GigPackage.is_active.is_(True))
+        .correlate(Gig)
+        .scalar_subquery()
     )
-    
-    result = await db.execute(query)
-    gigs = result.scalars().all()
-    
-    items = []
-    for gig in gigs:
-        main_image = gig.images[0].url if gig.images else (gig.gallery_images[0] if gig.gallery_images else None)
-        min_price = min(p.price for p in gig.packages if p.is_active) if gig.packages else 0
-        currency = gig.packages[0].currency if gig.packages else "KZT"
-        
-        items.append(GigListItem(
-            id=gig.id,
-            title=gig.title,
-            description=gig.description,
-            seller_id=gig.seller_id,
-            category_id=gig.category_id,
-            status=gig.status,
-            rating=gig.rating,
-            review_count=gig.review_count,
-            view_count=gig.view_count,
-            min_price=min_price,
-            currency=currency,
-            delivery_days=gig.delivery_time_days,
-            tags=gig.tags,
-            main_image=main_image,
-            seller_name=gig.seller.profile.full_name if gig.seller.profile else gig.seller.email,
-            seller_avatar=gig.seller.profile.avatar_url if gig.seller.profile else None,
-            seller_level=gig.seller.profile.seller_level if gig.seller.profile else 0,
-            created_at=gig.created_at,
-        ))
-    
-    # Get categories for filter sidebar
-    cat_result = await db.execute(select(Category).where(Category.is_active == True, Category.parent_id.is_(None)))
-    categories = cat_result.scalars().all()
-    
-    return GigSearchResponse(
-        items=items,
-        total=total,
-        page=filters.page,
-        limit=filters.limit,
-        total_pages=(total + filters.limit - 1) // filters.limit,
-        filters=filters,
-        categories=[CategoryResponse.model_validate(c) for c in categories],
+    if sort_by == "price_asc":
+        return query.order_by(min_price.asc().nulls_last(), Gig.id)
+    if sort_by == "price_desc":
+        return query.order_by(min_price.desc().nulls_last(), Gig.id)
+    if sort_by == "rating":
+        return query.order_by(Gig.rating.desc(), Gig.id)
+    if sort_by == "newest":
+        return query.order_by(Gig.created_at.desc(), Gig.id)
+    if sort_by == "delivery_time":
+        return query.order_by(Gig.delivery_time_days.asc(), Gig.id)
+    return query.order_by(Gig.rating.desc(), Gig.review_count.desc(), Gig.created_at.desc(), Gig.id)
+
+
+@router.get("", response_model=GigSearchResponse)
+async def search_gigs(filters: Annotated[GigSearchFilters, Query()], db: DbSession) -> GigSearchResponse:
+    query = _apply_filters(select(Gig).where(Gig.status == GigStatus.ACTIVE), filters)
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
+
+    query = _apply_sort(query, filters.sort_by).offset(filters.offset).limit(filters.limit)
+    result = await db.execute(query.options(*gig_list_options()))
+    items = [gig_list_item(gig) for gig in result.scalars().all()]
+
+    categories = await db.execute(
+        select(Category)
+        .where(Category.is_active.is_(True), Category.parent_id.is_(None))
+        .order_by(Category.sort_order, Category.name)
+    )
+    return GigSearchResponse.build(
+        items,
+        total,
+        filters,
+        categories=[CategoryResponse.model_validate(c) for c in categories.scalars().all()],
     )
 
 
-@router.get("/{gig_id}", response_model=GigDetail)
-async def get_gig(
-    gig_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(
-        select(Gig)
-        .options(
-            selectinload(Gig.packages),
-            selectinload(Gig.images),
-            selectinload(Gig.faqs),
-            selectinload(Gig.requirements),
-            selectinload(Gig.category),
-            selectinload(Gig.seller).selectinload(User.profile),
-        )
-        .where(Gig.id == gig_id)
+@router.get("/{gig_id}", response_model=GigResponse)
+async def get_gig(gig_id: int, db: DbSession) -> Gig:
+    # Count the view first with an atomic UPDATE, then load the gig. (Loading first would leave
+    # the gig's updated_at stale after the UPDATE, and refreshing it needs a lazy load.)
+    # TODO(Phase 2): let the owner and admins see non-active gigs.
+    counted = await db.execute(
+        update(Gig)
+        .where(Gig.id == gig_id, Gig.status == GigStatus.ACTIVE)
+        .values(views_count=Gig.views_count + 1)
+        .returning(Gig.id)
     )
-    gig = result.scalar_one_or_none()
-    if not gig:
-        raise HTTPException(status_code=404, detail="Gig not found")
-    
-    # Increment view count
-    gig.view_count += 1
+    if counted.scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
     await db.commit()
-    
-    return GigDetail.model_validate(gig)
+    return await _load_gig_detail(db, gig_id)
 
 
 @router.patch("/{gig_id}", response_model=GigResponse)
-async def update_gig(
-    gig_id: int,
-    gig_data: GigUpdate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(
-        select(Gig).where(Gig.id == gig_id)
-    )
-    gig = result.scalar_one_or_none()
-    if not gig:
-        raise HTTPException(status_code=404, detail="Gig not found")
-    
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized to update this gig")
-    
-    update_data = gig_data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
+async def update_gig(gig_id: int, gig_data: GigUpdate, current_user: CurrentUser, db: DbSession) -> Gig:
+    gig = await _get_owned_gig(db, gig_id, current_user)
+    data = gig_data.model_dump(exclude_unset=True, exclude={"images", "faq"})
+    if "category_id" in data:
+        await _ensure_category(db, data["category_id"])
+    for field, value in data.items():
         setattr(gig, field, value)
-    
+    if gig_data.faq is not None:
+        gig.faq = [item.model_dump() for item in gig_data.faq]
+    if gig_data.images is not None:
+        await db.execute(delete(GigImage).where(GigImage.gig_id == gig.id))
+        db.add_all(GigImage(gig_id=gig.id, url=url, sort_order=i) for i, url in enumerate(gig_data.images))
     await db.commit()
-    await db.refresh(gig)
-    
-    # Reload with relationships
-    result = await db.execute(
-        select(Gig)
-        .options(
-            selectinload(Gig.packages),
-            selectinload(Gig.images),
-            selectinload(Gig.faqs),
-            selectinload(Gig.requirements),
-            selectinload(Gig.category),
-            selectinload(Gig.seller).selectinload(User.profile),
-        )
-        .where(Gig.id == gig.id)
-    )
-    gig = result.scalar_one()
-    
-    return GigResponse.model_validate(gig)
+    return await _load_gig_detail(db, gig.id)
 
 
 @router.patch("/{gig_id}/status", response_model=GigResponse)
 async def update_gig_status(
-    gig_id: int,
-    status_data: GigStatusUpdate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Gig).where(Gig.id == gig_id))
-    gig = result.scalar_one_or_none()
-    if not gig:
-        raise HTTPException(status_code=404, detail="Gig not found")
-    
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
+    gig_id: int, status_data: GigStatusUpdate, current_user: CurrentUser, db: DbSession
+) -> Gig:
+    # TODO(Phase 2, ROADMAP S4): sellers must not be able to publish (ACTIVE) without moderation.
+    gig = await _get_owned_gig(db, gig_id, current_user)
     gig.status = status_data.status
     await db.commit()
-    await db.refresh(gig)
-    
-    return GigResponse.model_validate(gig)
+    return await _load_gig_detail(db, gig.id)
 
 
 @router.delete("/{gig_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_gig(
-    gig_id: int,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Gig).where(Gig.id == gig_id))
-    gig = result.scalar_one_or_none()
-    if not gig:
-        raise HTTPException(status_code=404, detail="Gig not found")
-    
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
-    gig.status = GigStatus.DELETED
+async def delete_gig(gig_id: int, current_user: CurrentUser, db: DbSession) -> None:
+    gig = await _get_owned_gig(db, gig_id, current_user)
+    gig.status = GigStatus.DELETED  # soft delete: orders and reviews keep pointing at it
     await db.commit()
 
 
 @router.post("/{gig_id}/packages", response_model=GigPackageResponse, status_code=status.HTTP_201_CREATED)
 async def add_gig_package(
-    gig_id: int,
-    package_data: GigPackageCreate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(select(Gig).where(Gig.id == gig_id))
-    gig = result.scalar_one_or_none()
-    if not gig:
-        raise HTTPException(status_code=404, detail="Gig not found")
-    
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
-    # Check package type not already exists
-    existing = await db.execute(
-        select(GigPackage).where(GigPackage.gig_id == gig_id, GigPackage.type == package_data.type)
+    gig_id: int, package_data: GigPackageCreate, current_user: CurrentUser, db: DbSession
+) -> GigPackage:
+    await _get_owned_gig(db, gig_id, current_user)
+    existing = await db.execute(select(func.count(GigPackage.id)).where(GigPackage.gig_id == gig_id))
+    count = existing.scalar_one()
+    duplicate = await db.execute(
+        select(GigPackage.id).where(GigPackage.gig_id == gig_id, GigPackage.type == package_data.type)
     )
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail=f"Package type {package_data.type} already exists")
-    
-    package = GigPackage(**package_data.model_dump(), gig_id=gig_id)
+    if duplicate.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Package type {package_data.type.value} already exists",
+        )
+    package = _package(package_data, sort_order=count)
+    package.gig_id = gig_id
     db.add(package)
     await db.commit()
-    await db.refresh(package)
-    
-    return GigPackageResponse.model_validate(package)
+    return package
+
+
+async def _get_owned_package(db: DbSession, gig_id: int, package_id: int, user: User) -> GigPackage:
+    await _get_owned_gig(db, gig_id, user)
+    result = await db.execute(
+        select(GigPackage).where(GigPackage.id == package_id, GigPackage.gig_id == gig_id)
+    )
+    package = result.scalar_one_or_none()
+    if package is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Package not found")
+    return package
 
 
 @router.patch("/{gig_id}/packages/{package_id}", response_model=GigPackageResponse)
@@ -421,49 +250,23 @@ async def update_gig_package(
     gig_id: int,
     package_id: int,
     package_data: GigPackageUpdate,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(
-        select(GigPackage).where(GigPackage.id == package_id, GigPackage.gig_id == gig_id)
-    )
-    package = result.scalar_one_or_none()
-    if not package:
-        raise HTTPException(status_code=404, detail="Package not found")
-    
-    gig_result = await db.execute(select(Gig).where(Gig.id == gig_id))
-    gig = gig_result.scalar_one()
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
-    update_data = package_data.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
+    current_user: CurrentUser,
+    db: DbSession,
+) -> GigPackage:
+    package = await _get_owned_package(db, gig_id, package_id, current_user)
+    for field, value in package_data.model_dump(exclude_unset=True).items():
         setattr(package, field, value)
-    
     await db.commit()
-    await db.refresh(package)
-    
-    return GigPackageResponse.model_validate(package)
+    return package
 
 
 @router.delete("/{gig_id}/packages/{package_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_gig_package(
-    gig_id: int,
-    package_id: int,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
-    result = await db.execute(
-        select(GigPackage).where(GigPackage.id == package_id, GigPackage.gig_id == gig_id)
-    )
-    package = result.scalar_one_or_none()
-    if not package:
-        raise HTTPException(status_code=404, detail="Package not found")
-    
-    gig_result = await db.execute(select(Gig).where(Gig.id == gig_id))
-    gig = gig_result.scalar_one()
-    if gig.seller_id != current_user.id and current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="Not authorized")
-    
-    await db.delete(package)
+async def delete_gig_package(gig_id: int, package_id: int, current_user: CurrentUser, db: DbSession) -> None:
+    package = await _get_owned_package(db, gig_id, package_id, current_user)
+    has_orders = (await db.execute(select(exists().where(Order.package_id == package.id)))).scalar()
+    if has_orders:
+        # Orders keep a reference to their package (ON DELETE RESTRICT): retire it instead.
+        package.is_active = False
+    else:
+        await db.delete(package)
     await db.commit()

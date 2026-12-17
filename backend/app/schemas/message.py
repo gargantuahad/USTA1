@@ -1,58 +1,48 @@
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.common import Page, PageParams
 
 
-class MessageBase(BaseModel):
-    content: str = Field(..., min_length=1, max_length=10000)
-    attachments: List[str] = []
-
-
-class MessageCreate(MessageBase):
+class MessageCreate(BaseModel):
     order_id: int
     receiver_id: int
+    content: str = Field(..., min_length=1, max_length=10000)
+    attachments: list[str] = Field(default=[], max_length=10)
 
 
 class MessageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    
+
     id: int
     order_id: int
     sender_id: int
     receiver_id: int
     content: str
     is_read: bool
-    read_at: Optional[datetime] = None
-    attachments: List[str] = []
+    read_at: datetime | None = None
+    attachments: list[str] = []
     created_at: datetime
     updated_at: datetime
-    sender: Optional["UserResponse"] = None
 
 
 class MessageListItem(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    
     id: int
     order_id: int
     sender_id: int
+    receiver_id: int
     content: str
     is_read: bool
     created_at: datetime
     sender_name: str
-    sender_avatar: Optional[str] = None
+    sender_avatar: str | None = None
 
 
-class MessageSearchFilters(BaseModel):
-    order_id: Optional[int] = None
-    is_read: Optional[bool] = None
-    page: int = 1
-    limit: int = 50
+class MessageSearchFilters(PageParams):
+    order_id: int | None = None
+    is_read: bool | None = None
 
 
-class MessageSearchResponse(BaseModel):
-    items: List[MessageListItem]
-    total: int
-    page: int
-    limit: int
-    total_pages: int
+class MessageSearchResponse(Page[MessageListItem]):
     unread_count: int
