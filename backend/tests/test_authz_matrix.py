@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.domain.marketplace import Notification
 from main import app
-from tests.conftest import GIG_PAYLOAD, Market, place_order
+from tests.conftest import GIG_PAYLOAD, Market, payment_id, place_order
 
 API = settings.API_V1_STR
 
@@ -42,6 +42,8 @@ PUBLIC = {
     ("GET", "/reviews/seller/{seller_id}"),
     ("GET", "/reviews/stats/gig/{gig_id}"),
     ("GET", "/reviews/stats/seller/{seller_id}"),
+    # Authenticated by the provider's signature instead of a user token (see test_payments.py).
+    ("POST", "/payments/webhooks/{provider_name}"),
 }
 
 ANY_USER: dict[str, int] = {"anon": 401}
@@ -89,6 +91,16 @@ DENIED: dict[tuple[str, str], dict[str, int]] = {
     ("POST", "/orders/{order_id}/revision"): {"anon": 401, "seller": 403, "other": 403, "admin": 403},
     ("POST", "/orders/{order_id}/cancel"): ORDER_PARTIES,
     ("POST", "/orders/{order_id}/dispute"): {"anon": 401, "other": 403, "admin": 403},
+    ("POST", "/orders/{order_id}/checkout"): {"anon": 401, "seller": 403, "other": 403, "admin": 403},
+    # The fake provider's pay button: only the buyer of the payment's order (404 for others).
+    ("POST", "/payments/fake/{provider_payment_id}"): {
+        "anon": 401,
+        "seller": 404,
+        "other": 404,
+        "admin": 404,
+    },
+    ("GET", "/payments/balance"): {"anon": 401, "buyer": 403, "admin": 403},
+    ("GET", "/payments/payouts"): {"anon": 401, "buyer": 403, "admin": 403},
     # Messages
     ("GET", "/messages"): ANY_USER,
     ("POST", "/messages"): ORDER_PARTIES,
@@ -111,6 +123,9 @@ DENIED: dict[tuple[str, str], dict[str, int]] = {
     ("GET", "/admin/users/{user_id}"): ADMIN_ONLY,
     ("POST", "/admin/users/{user_id}/suspend"): ADMIN_ONLY,
     ("POST", "/admin/users/{user_id}/reactivate"): ADMIN_ONLY,
+    ("GET", "/admin/finance/reconcile"): ADMIN_ONLY,
+    ("GET", "/admin/finance/refunds"): ADMIN_ONLY,
+    ("POST", "/admin/finance/refunds/{refund_id}/retry"): ADMIN_ONLY,
 }
 
 
@@ -149,6 +164,8 @@ async def test_denied_callers_are_turned_away(client: AsyncClient, market: Marke
     disputed = await place_order(client, market, "active")
     await client.post(f"{API}/orders/{disputed['id']}/dispute", json={"reason": "Late"}, headers=h["buyer"])
     dispute = (await client.get(f"{API}/admin/disputes", headers=h["admin"])).json()["items"][0]
+    unpaid = await place_order(client, market, "pending_payment")
+    pending_checkout = (await client.post(f"{API}/orders/{unpaid['id']}/checkout", headers=h["buyer"])).json()
     notification_id = await db.scalar(
         select(Notification.id).where(Notification.user_id == market.seller.id).limit(1)
     )
@@ -164,6 +181,8 @@ async def test_denied_callers_are_turned_away(client: AsyncClient, market: Marke
         "dispute_id": dispute["id"],
         "user_id": market.buyer.id,
         "seller_id": market.seller.id,
+        "refund_id": 1,
+        "provider_payment_id": payment_id(pending_checkout),
     }
     bodies: dict[tuple[str, str], Any] = {
         ("POST", "/auth/change-password"): {"current_password": "x", "new_password": "long-enough-1"},
@@ -194,6 +213,7 @@ async def test_denied_callers_are_turned_away(client: AsyncClient, market: Marke
         ("POST", "/admin/gigs/{gig_id}/reject"): {"reason": "No"},
         ("POST", "/admin/disputes/{dispute_id}/resolve"): {"outcome": "refund", "resolution": "x"},
         ("POST", "/admin/users/{user_id}/suspend"): {"reason": "x"},
+        ("POST", "/payments/fake/{provider_payment_id}"): {"outcome": "succeeded"},
     }
 
     failures = []

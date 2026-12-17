@@ -2,7 +2,7 @@
 
 A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) for Kazakhstan and Central Asia.
 
-> **Status: early development.** The API runs and is tested (auth, orders, moderation, admin tools), but there are **no real payments yet** (see [ROADMAP.md](ROADMAP.md), Phase 3 onward). The frontend is still the Next.js starter page.
+> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The frontend is still the Next.js starter page.
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -46,6 +46,16 @@ Create an admin account (admins cannot register through the API):
 venv/bin/python -m app.cli create-admin you@example.com --name "Your Name"
 ```
 
+**Payments locally.** Orders start as `pending_payment`. `POST /api/v1/orders/{id}/checkout` returns a checkout link; with the fake provider, the buyer "pays" by calling `POST /api/v1/payments/fake/{payment_id}` (the `payment` value in that link). That sends a signed webhook through the same code a real provider would use.
+
+**Background worker** (order timeouts, refunds, payouts, daily reconciliation). Run it next to the API:
+
+```bash
+venv/bin/python -m app.worker            # all jobs, on their schedules
+venv/bin/python -m app.worker list       # what runs and how often
+venv/bin/python -m app.worker run reconcile_books
+```
+
 **Checks** (the same ones CI runs):
 
 ```bash
@@ -85,6 +95,9 @@ backend/
     schemas/            Pydantic request and response models
     core/config.py      settings, read from backend/.env
     core/security.py    password hashing (argon2) and JWTs
+    application/        business rules: order state machine, ledger, payments
+    infrastructure/     email and payment providers
+    worker.py           background jobs
     db/                 engine, session, base model
   alembic/              migrations
   tests/                pytest suite (needs PostgreSQL)

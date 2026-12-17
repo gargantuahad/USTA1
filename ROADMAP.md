@@ -11,7 +11,7 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 | Backend boots | ✅ Boots; 49 API tests pass; ruff and mypy (strict) are clean | Done |
 | Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
 | Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
-| Order and escrow logic | 🟡 Strict state machine with row locks, idempotent checkout, admin dispute resolution (Phase 2). **No real payments yet** | Phase 3 |
+| Order and escrow logic | 🟡 Checkout, signed webhooks, double-entry ledger, refunds, payouts, worker, daily reconciliation (Phase 3), all against a **fake provider**. No real money moves until a provider is connected | Pick a provider |
 | Frontend | ⚪ Starter page only. UI kit installed. 0 product screens | Not started |
 | Tests / CI / deploy | 🟡 49 backend tests incl. an authorization matrix and the full state-machine table; CI with Postgres and Redis; no deploy yet | In progress |
 | Dependencies | 🟡 Backend pinned in `requirements*.txt`. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
@@ -77,13 +77,13 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 
 | # | Finding |
 |---|---|
-| M1 | **No payment provider.** "Escrow held" is only a database row; no money is ever captured, held or paid out. |
+| M1 | 🟡 *Phase 3: everything around the provider is built and tested against a fake one (`app/infrastructure/payments/`). Connecting a real PSP is still to do.* **No payment provider.** "Escrow held" is only a database row; no money is ever captured, held or paid out. |
 | M2 | ✅ *Fixed in Phase 2: an explicit `CONFIRM_PAYMENT` transition (PENDING → ACTIVE) exists for the Phase 3 webhook.* **Orders can never be delivered legitimately.** They start as `PENDING`, but delivery requires `ACTIVE`, and the only way to reach `ACTIVE` is the S2 hole. |
 | M3 | ✅ *Fixed in Phase 2: `SELECT … FOR UPDATE` on every transition, an `Idempotency-Key` header on checkout, a partial unique index on open disputes. Tested with concurrent requests.* No row locking or idempotency: two concurrent `approve` calls each write a `release` transaction, and the same applies to `cancel`. |
 | M4 | ✅ *Integer math and a `PLATFORM_FEE_PERCENT` setting (Phase 1); check constraints on amounts and the fee split (Phase 2).* Fee calculation uses float math (`int(price * 0.1)`) with a hard-coded 10% rate ([orders.py:51](backend/app/api/v1/endpoints/orders.py#L51)). Amounts are stored in minor units (good), but there is no `amount = fee + seller_amount` check constraint. |
-| M5 | No background worker: auto-release (`AUTO_RELEASE_DAYS`), late-delivery handling and `ESCROW_HOLD_DAYS` are configured but never used. |
+| M5 | ✅ *Fixed in Phase 3 (`app/worker.py`).* No background worker: auto-release (`AUTO_RELEASE_DAYS`), late-delivery handling and `ESCROW_HOLD_DAYS` are configured but never used. |
 | M6 | ✅ *Fixed: admins resolve disputes with a full refund, a release, or a partial refund (Phase 2).* Disputes can be opened but there is no admin endpoint to resolve them. The notification is created with `dispute.id = None` because it is built before the flush ([orders.py:505](backend/app/api/v1/endpoints/orders.py#L505)). |
-| M7 | The `transactions` table is not a ledger: there is no double-entry bookkeeping, no balances, no payouts or withdrawals, and no reconciliation. |
+| M7 | ✅ *Fixed in Phase 3: `ledger_accounts` and `ledger_entries` replace `transactions`; reconciliation runs daily.* The `transactions` table is not a ledger: there is no double-entry bookkeeping, no balances, no payouts or withdrawals, and no reconciliation. |
 | M8 | ✅ *Fixed in Phase 1.* The rating recalculation runs before the new review is flushed (`autoflush=False`), so **the new review is left out of the average** ([reviews.py:56-83](backend/app/api/v1/endpoints/reviews.py#L56)). |
 | M9 | Messaging only works inside an order, so buyers cannot ask a seller anything before purchasing. |
 | M10 | ✅ *Fixed in Phase 2.* Notifications and favorites have tables but **no read endpoints**. Notifications are written but can never be fetched. |
@@ -185,15 +185,16 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 
 **Exit:** ✅ the authorization matrix and state-machine suites are green. Outstanding: an email provider and the ASVS review.
 
-### Phase 3: Payments and escrow (3–4 weeks; depends on provider onboarding)
+### Phase 3: Payments and escrow ✅ code done 2026-12-18 (real provider still to connect)
 
-- [ ] **Pick a payment provider (PSP) that supports KZT and marketplace or split payouts.** Avoid holding customer funds yourself; holding third-party money can require a license. **Check this with a lawyer before you build.**
-- [ ] Checkout flow: create the order as `PENDING_PAYMENT`, run the PSP checkout, and move the order to `ACTIVE` **only from a verified webhook**. Verify signatures, deduplicate events, and process them idempotently.
-- [ ] A double-entry **ledger** (`accounts`, `entries`) with seller balances, payouts and refunds (including partial ones). Store fee rates in config or the database and use integer math only.
-- [ ] Background worker (arq or Celery on Redis): auto-release after `AUTO_RELEASE_DAYS`, late-delivery reminders and auto-cancel, payout batches, and a daily reconciliation against PSP reports.
+- [ ] **Pick a payment provider (PSP) that supports KZT and marketplace or split payouts.** Avoid holding customer funds yourself; holding third-party money can require a license. **Check this with a lawyer before you build.** *This is your decision. To connect it, implement `PaymentProvider` (`backend/app/infrastructure/payments/base.py`: checkout, webhook verification, refund, payout) and register it in `get_payment_provider`. Sellers will also need payout details (card or IBAN), which depends on the provider.*
+- [x] Checkout flow: orders are created as `pending_payment`; `POST /orders/{id}/checkout` opens (or resumes) a provider checkout; the order becomes `active` **only from a verified webhook**. Signatures and timestamps are checked, events are stored once (`payment_events`), a payment for the wrong amount never activates an order, and money that arrives for an expired order is refunded automatically.
+- [x] A double-entry **ledger** (`ledger_accounts`, `ledger_entries`): escrow, platform revenue, seller balances, pending refunds and payouts. Every journal must sum to zero. Full and partial refunds, payouts after `ESCROW_HOLD_DAYS`, integer math only, fee rate in config.
+- [x] Background worker (`python -m app.worker`, no extra infrastructure: PostgreSQL advisory locks keep each job single-instance): expire unpaid orders, auto-complete after `AUTO_RELEASE_DAYS`, late-delivery notices, send refunds and payouts with retries, and a daily reconciliation that alerts admins. Admins can list failed refunds and retry them.
+- [ ] Reconciliation **against the provider's settlement reports**: needs a real provider (a TODO in `reconcile_books`).
 - [ ] Legal pages (public offer or terms, privacy policy, refund policy). **Kazakhstan's personal-data law includes data-localization requirements**, which affect where the database can be hosted. Confirm this with a lawyer.
 
-**Exit:** a test-mode payment goes end to end (pay → deliver → approve → payout, plus pay → dispute → partial refund), and the ledger balances to zero in a reconciliation test.
+**Exit:** ✅ in test mode, pay → deliver → approve → payout and pay → dispute → partial refund both run end to end, and the ledger reconciles to zero (`backend/tests/test_payments.py`). Outstanding: the real provider and the legal pages.
 
 ### Phase 4: Frontend MVP (5–8 weeks; can start after Phase 1)
 

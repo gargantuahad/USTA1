@@ -105,7 +105,8 @@ async def test_security_headers(client: AsyncClient) -> None:
 
 def _deployed(**overrides: object) -> Settings:
     values: dict[str, object] = {
-        "ENVIRONMENT": "production",
+        "ENVIRONMENT": "staging",
+        "PAYMENT_WEBHOOK_SECRET": "w" * 40,
         "SECRET_KEY": "s" * 40,
         "POSTGRES_PASSWORD": "a-real-database-password",
         "ALLOWED_HOSTS": "api.usta.kz",
@@ -126,9 +127,13 @@ def test_production_settings_are_checked() -> None:
         {"ALLOWED_HOSTS": "*"},
         {"RATE_LIMIT_BACKEND": "memory"},
         {"SMTP_HOST": None},
+        {"PAYMENT_WEBHOOK_SECRET": "short"},
     ):
-        with pytest.raises(ValidationError, match="Unsafe production settings"):
+        with pytest.raises(ValidationError, match="Unsafe staging settings"):
             _deployed(**bad)
+    # No real payment provider is connected yet, so production cannot start.
+    with pytest.raises(ValidationError, match="cannot be 'fake' in production"):
+        _deployed(ENVIRONMENT="production")
     assert _deployed(ENABLE_DOCS=True).docs_enabled
 
 

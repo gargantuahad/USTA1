@@ -10,10 +10,15 @@ from app.api.deps import CurrentUser, DbSession
 from app.api.rate_limit import user_rate_limit
 from app.api.v1.serializers import display_name
 from app.application import orders as order_service
+from app.application import payments as payment_service
 from app.application.notifications import notify
 from app.application.orders import OrderError, order_load_options
+from app.application.payments import CheckoutError
 from app.domain.marketplace import EscrowStatus, Gig, GigStatus, Order, OrderStatus
+from app.domain.payments import Payment
 from app.domain.user import User, UserRole
+from app.infrastructure.payments import get_payment_provider
+from app.infrastructure.payments.base import PaymentProvider
 from app.schemas.order import (
     OrderCancellationRequest,
     OrderCreate,
@@ -26,9 +31,12 @@ from app.schemas.order import (
     OrderSearchResponse,
     OrderUpdate,
 )
+from app.schemas.payment import CheckoutResponse
 from app.utils.time import utcnow
 
 router = APIRouter()
+
+Provider = Annotated[PaymentProvider, Depends(get_payment_provider)]
 
 IdempotencyKey = Annotated[
     str | None,
@@ -119,9 +127,9 @@ async def create_order(
         buyer_id=current_user.id,
         seller_id=gig.seller_id,
         package_id=package.id,
-        # Waits for payment. TODO(Phase 3): a verified payment webhook applies CONFIRM_PAYMENT.
-        status=OrderStatus.PENDING,
-        escrow_status=EscrowStatus.HELD,
+        # Waits for payment: POST /orders/{id}/checkout, then a verified provider webhook.
+        status=OrderStatus.PENDING_PAYMENT,
+        escrow_status=EscrowStatus.NONE,
         amount=package.price,
         currency=package.currency,
         platform_fee=platform_fee,
@@ -222,13 +230,27 @@ async def update_order(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Only the buyer can edit requirements"
         )
-    if order.status not in (OrderStatus.PENDING, OrderStatus.ACTIVE):
+    if order.status not in (OrderStatus.PENDING_PAYMENT, OrderStatus.ACTIVE):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Requirements can no longer be changed"
         )
     order.requirements = order_data.requirements
     await db.commit()
     return await _load_order(db, order.id)
+
+
+@router.post("/{order_id}/checkout", response_model=CheckoutResponse)
+async def checkout(order_id: int, current_user: CurrentUser, db: DbSession, provider: Provider) -> Payment:
+    """Start (or resume) payment for an order. Returns the provider page to send the buyer to."""
+    order = await _locked(db, order_id, current_user)
+    if order.buyer_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the buyer can pay")
+    try:
+        payment = await payment_service.start_checkout(db, order, provider)
+    except CheckoutError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
+    await db.commit()
+    return payment
 
 
 @router.post("/{order_id}/deliver", response_model=OrderResponse)
@@ -248,7 +270,7 @@ async def deliver_order(
 async def approve_order(order_id: int, current_user: CurrentUser, db: DbSession) -> Order:
     order = await _locked(db, order_id, current_user)
     try:
-        order_service.approve(db, order, current_user)
+        await order_service.approve(db, order, current_user)
     except OrderError as exc:
         raise _http_error(exc) from None
     await db.commit()
@@ -274,7 +296,7 @@ async def cancel_order(
 ) -> Order:
     order = await _locked(db, order_id, current_user)
     try:
-        order_service.cancel(db, order, current_user, body.reason)
+        await order_service.cancel(db, order, current_user, body.reason)
     except OrderError as exc:
         raise _http_error(exc) from None
     await db.commit()

@@ -13,13 +13,15 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application import ledger
 from app.core.config import settings
-from app.domain.marketplace import Dispute, Order, Transaction
+from app.domain.marketplace import Dispute, Order
+from app.domain.payments import LedgerEntry, Refund
 from app.utils.time import utcnow
 from tests.conftest import Market, place_order, set_order_status
 
 API = settings.API_V1_STR
-STATUSES = ["pending", "active", "delivered", "revision", "completed", "cancelled", "disputed"]
+STATUSES = ["pending_payment", "active", "delivered", "revision", "completed", "cancelled", "disputed"]
 
 ACTIONS: dict[str, tuple[str, dict[str, Any]]] = {
     "deliver": ("deliver", {"delivery_message": "Done"}),
@@ -34,8 +36,8 @@ LEGAL: dict[tuple[str, str], dict[str, str]] = {
     ("deliver", "seller"): {"active": "delivered", "revision": "delivered"},
     ("revision", "buyer"): {"delivered": "revision"},
     ("approve", "buyer"): {"delivered": "completed"},
-    ("cancel", "buyer"): {"pending": "cancelled"},  # active only after the deadline, see below
-    ("cancel", "seller"): {"pending": "cancelled", "active": "cancelled"},
+    ("cancel", "buyer"): {"pending_payment": "cancelled"},  # active only after the deadline, see below
+    ("cancel", "seller"): {"pending_payment": "cancelled", "active": "cancelled"},
     ("dispute", "buyer"): {s: "disputed" for s in ("active", "delivered", "revision")},
     ("dispute", "seller"): {s: "disputed" for s in ("active", "delivered", "revision")},
 }
@@ -93,10 +95,8 @@ async def test_buyer_can_cancel_a_late_order(client: AsyncClient, market: Market
     )
     assert late.status_code == 200, late.text
     assert late.json()["escrow_status"] == "refunded"
-    refunds = await db.scalar(
-        select(func.count()).select_from(Transaction).where(Transaction.type == "refund")
-    )
-    assert refunds == 1
+    refunds = (await db.execute(select(Refund.amount))).scalars().all()
+    assert refunds == [order["amount"]]
 
 
 async def test_cancel_before_payment_records_no_refund(
@@ -107,7 +107,8 @@ async def test_cancel_before_payment_records_no_refund(
         f"{API}/orders/{order['id']}/cancel", json={"reason": "Oops"}, headers=market.h["buyer"]
     )
     assert response.status_code == 200
-    assert await db.scalar(select(func.count()).select_from(Transaction)) == 0
+    assert await db.scalar(select(func.count()).select_from(Refund)) == 0
+    assert await db.scalar(select(func.count()).select_from(LedgerEntry)) == 0
 
 
 async def test_revision_limit(client: AsyncClient, market: Market) -> None:
@@ -163,9 +164,8 @@ async def test_concurrent_actions_apply_once(
     assert sorted(r.status_code for r in results) == [200, 409], [r.text for r in results]
 
     final = await db.scalar(select(Order.status).where(Order.id == order["id"]))
-    releases = await db.scalar(
-        select(func.count()).select_from(Transaction).where(Transaction.type == "release")
-    )
+    revenue = await ledger.balance(db, ledger.REVENUE)
+    releases = 1 if revenue == -order["platform_fee"] else 0 if revenue == 0 else -1
     disputes = await db.scalar(select(func.count()).select_from(Dispute))
     if final == "completed":
         assert (releases, disputes) == (1, 0)

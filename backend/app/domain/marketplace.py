@@ -40,7 +40,7 @@ class PackageType(enum.StrEnum):
 
 
 class OrderStatus(enum.StrEnum):
-    PENDING = "pending"
+    PENDING_PAYMENT = "pending_payment"
     ACTIVE = "active"
     DELIVERED = "delivered"
     REVISION = "revision"
@@ -61,6 +61,7 @@ class DisputeOutcome(enum.StrEnum):
 
 
 class EscrowStatus(enum.StrEnum):
+    NONE = "none"  # not paid yet
     HELD = "held"
     RELEASED = "released"
     REFUNDED = "refunded"
@@ -195,10 +196,10 @@ class Order(BaseModel):
         ForeignKey("gig_packages.id", ondelete="RESTRICT"), nullable=False
     )
     status: Mapped[OrderStatus] = mapped_column(
-        Enum(OrderStatus), default=OrderStatus.PENDING, nullable=False
+        Enum(OrderStatus), default=OrderStatus.PENDING_PAYMENT, nullable=False
     )
     escrow_status: Mapped[EscrowStatus] = mapped_column(
-        Enum(EscrowStatus), default=EscrowStatus.HELD, nullable=False
+        Enum(EscrowStatus), default=EscrowStatus.NONE, nullable=False
     )
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # smallest currency unit
     currency: Mapped[str] = mapped_column(String(3), default="KZT", nullable=False)
@@ -214,6 +215,13 @@ class Order(BaseModel):
     max_revisions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     # Client-supplied Idempotency-Key header: retrying a create returns the same order.
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # When the buyer was told the seller missed the deadline (sent once).
+    late_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The payout that paid the seller for this order; NULL until then.
+    payout_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payouts.id", ondelete="SET NULL"), nullable=True
+    )
 
     gig: Mapped[Gig] = relationship(back_populates="orders", lazy="raise")
     buyer: Mapped[User] = relationship(
@@ -229,9 +237,6 @@ class Order(BaseModel):
     messages: Mapped[list[Message]] = relationship(
         back_populates="order", cascade="all, delete-orphan", lazy="raise"
     )
-    transactions: Mapped[list[Transaction]] = relationship(
-        back_populates="order", cascade="all, delete-orphan", lazy="raise"
-    )
     disputes: Mapped[list[Dispute]] = relationship(
         back_populates="order", cascade="all, delete-orphan", lazy="raise"
     )
@@ -242,6 +247,7 @@ class Order(BaseModel):
         Index("ix_orders_gig_id", "gig_id"),
         Index("ix_orders_status", "status"),
         Index("ix_orders_escrow_status", "escrow_status"),
+        Index("ix_orders_payout_id", "payout_id"),
         UniqueConstraint("buyer_id", "idempotency_key", name="uq_orders_buyer_idempotency_key"),
         CheckConstraint("amount >= 0", name="ck_orders_amount_non_negative"),
         CheckConstraint("platform_fee >= 0", name="ck_orders_fee_non_negative"),
@@ -309,32 +315,6 @@ class Message(BaseModel):
         Index("ix_messages_sender_id", "sender_id"),
         Index("ix_messages_receiver_id", "receiver_id"),
         Index("ix_messages_is_read", "is_read"),
-    )
-
-
-class Transaction(BaseModel):
-    __tablename__ = "transactions"
-
-    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
-    amount: Mapped[int] = mapped_column(Integer, nullable=False)
-    currency: Mapped[str] = mapped_column(String(3), default="KZT", nullable=False)
-    status: Mapped[EscrowStatus] = mapped_column(
-        Enum(EscrowStatus), default=EscrowStatus.HELD, nullable=False
-    )
-    type: Mapped[str] = mapped_column(String(50), nullable=False)  # payment, release, refund, platform_fee
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)  # payment gateway id
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-    order: Mapped[Order] = relationship(back_populates="transactions", lazy="raise")
-    user: Mapped[User] = relationship(back_populates="transactions", lazy="raise")
-
-    __table_args__ = (
-        Index("ix_transactions_order_id", "order_id"),
-        Index("ix_transactions_user_id", "user_id"),
-        Index("ix_transactions_status", "status"),
-        CheckConstraint("amount >= 0", name="ck_transactions_amount_non_negative"),
     )
 
 

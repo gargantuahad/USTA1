@@ -30,3 +30,5 @@ Rules
 - Order status changes only through `app/application/orders.py` (the transition table), with the row locked. Never assign `order.status` anywhere else.
 - Every new API route must be added to the authorization matrix in `backend/tests/test_authz_matrix.py`.
 - Money is an integer in the smallest currency unit. No floats.
+- Money moves only through `app/application/ledger.py`: every event posts one balanced journal. Never edit or delete ledger entries; post a reversing journal instead.
+- Orders become paid only from a verified provider webhook (`app/application/payments.py`), never from a client request.
