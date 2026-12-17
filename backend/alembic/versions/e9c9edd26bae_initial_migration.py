@@ -312,3 +312,6 @@ def downgrade() -> None:
     op.drop_index('ix_categories_parent_id', table_name='categories')
     op.drop_table('categories')
     # ### end Alembic commands ###
+    # Autogenerate does not drop PostgreSQL enum types; without this a later upgrade fails.
+    for enum_name in ('escrowstatus', 'orderstatus', 'packagetype', 'gigstatus', 'userstatus', 'userrole'):
+        sa.Enum(name=enum_name).drop(op.get_bind(), checkfirst=True)
