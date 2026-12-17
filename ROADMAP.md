@@ -8,15 +8,15 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 
 | Area | State | Verdict |
 |---|---|---|
-| Backend boots | ✅ Boots; 14 API tests pass; ruff and mypy (strict) are clean (Phase 1) | Done |
-| Data model and migration | 🟡 One good initial migration, but the code has drifted away from it | Needs reconciliation |
-| Auth | 🟡 Works (argon2, PyJWT); admin self-registration closed. No email verification, rate limiting or token revocation yet | Phase 2 |
-| Order and escrow logic | ❌ No real payments. Order status can be set to anything via PATCH. No locking | **Blocker** |
+| Backend boots | ✅ Boots; 49 API tests pass; ruff and mypy (strict) are clean | Done |
+| Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
+| Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
+| Order and escrow logic | 🟡 Strict state machine with row locks, idempotent checkout, admin dispute resolution (Phase 2). **No real payments yet** | Phase 3 |
 | Frontend | ⚪ Starter page only. UI kit installed. 0 product screens | Not started |
-| Tests / CI / deploy | 🟡 14 backend tests and GitHub Actions CI (Phase 1); no deploy yet | In progress |
-| Dependencies | 🟡 Backend has no manifest. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
+| Tests / CI / deploy | 🟡 49 backend tests incl. an authorization matrix and the full state-machine table; CI with Postgres and Redis; no deploy yet | In progress |
+| Dependencies | 🟡 Backend pinned in `requirements*.txt`. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
 
-**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → fix security and the order state machine → integrate payments → build the frontend MVP → set up infrastructure → private beta.
+**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → ~~fix security and the order state machine~~ (done) → integrate payments → build the frontend MVP → set up infrastructure → private beta.
 
 **Rough effort:** about **3 to 5 months for one full-time developer** (details in each phase). The frontend and payments are the two largest pieces.
 
@@ -60,33 +60,33 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 | # | Sev | Finding | Where |
 |---|---|---|---|
 | S1 | ✅ *Fixed in Phase 1.* 🔴 | **Anyone can register as admin**: `RegisterRequest.role` accepts `"admin"`, and the value is stored as-is. | [schemas/user.py:110](backend/app/schemas/user.py#L110), [auth.py:109](backend/app/api/v1/endpoints/auth.py#L109) |
-| S2 | 🔴 | **The order state machine can be bypassed**: `PATCH /orders/{id}` lets the buyer *or* the seller set `status` to any value. Combined with S3, a buyer can mark a delivered order as cancelled and trigger a refund. | [schemas/order.py:35](backend/app/schemas/order.py#L35), [orders.py:234-236](backend/app/api/v1/endpoints/orders.py#L234) |
-| S3 | 🔴 | Orders can be cancelled in any state except completed or cancelled, including **delivered** and **disputed**. Either party can cancel unilaterally and skip the dispute process. | [orders.py:418](backend/app/api/v1/endpoints/orders.py#L418) |
-| S4 | 🔴 | Gig moderation can be bypassed: sellers can set their own gig to `ACTIVE` via `PATCH /gigs/{id}/status` or `GigUpdate.status`, which skips `PENDING_REVIEW`. | [gigs.py:364](backend/app/api/v1/endpoints/gigs.py#L364), [schemas/marketplace.py:177](backend/app/schemas/marketplace.py#L177) |
-| S5 | ✅ *Token type is checked and the access-token lifetime defaults to 15 minutes in `.env.example` (Phase 1). Revocation and rotation are still Phase 2.* 🔴 | **Refresh tokens work as access tokens**: `get_current_user` never checks `type`, so a 30-day refresh token is accepted as a bearer token. The access-token lifetime is 8 days. Tokens are not revoked on logout and refresh-token reuse is not detected. | [auth.py:60-65](backend/app/api/v1/endpoints/auth.py#L60), [config.py:25](backend/app/core/config.py#L25) |
-| S6 | 🔴 | `SECRET_KEY` defaults to a random value per process, so tokens break on every restart and are inconsistent across workers. Database credentials default to `postgres/postgres`. Both should be required settings. | [config.py:24](backend/app/core/config.py#L24) |
-| S7 | 🟡 *Partly fixed in Phase 1: public endpoints and embedded users no longer include the email. Still to do in Phase 2: decide what `/users/{id}` should show.* 🟠 | PII exposure: `GET /users/{id}` is public and returns email, status and `last_login_at`. Order, message and gig responses embed `UserResponse`, which includes the email. Listings fall back to showing the **email** as the seller name. This enables user enumeration and lets people move deals off the platform. | [users.py:85](backend/app/api/v1/endpoints/users.py#L85), [gigs.py:258](backend/app/api/v1/endpoints/gigs.py#L258) |
-| S8 | 🟠 | No rate limiting or lockout on login, registration or messaging. The `RATE_LIMIT_*` settings exist but are not used. | `config.py` |
-| S9 | 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
+| S2 | ✅ *Fixed in Phase 2.* 🔴 | **The order state machine can be bypassed**: `PATCH /orders/{id}` lets the buyer *or* the seller set `status` to any value. Combined with S3, a buyer can mark a delivered order as cancelled and trigger a refund. | [schemas/order.py:35](backend/app/schemas/order.py#L35), [orders.py:234-236](backend/app/api/v1/endpoints/orders.py#L234) |
+| S3 | ✅ *Fixed in Phase 2.* 🔴 | Orders can be cancelled in any state except completed or cancelled, including **delivered** and **disputed**. Either party can cancel unilaterally and skip the dispute process. | [orders.py:418](backend/app/api/v1/endpoints/orders.py#L418) |
+| S4 | ✅ *Fixed in Phase 2.* 🔴 | Gig moderation can be bypassed: sellers can set their own gig to `ACTIVE` via `PATCH /gigs/{id}/status` or `GigUpdate.status`, which skips `PENDING_REVIEW`. | [gigs.py:364](backend/app/api/v1/endpoints/gigs.py#L364), [schemas/marketplace.py:177](backend/app/schemas/marketplace.py#L177) |
+| S5 | ✅ *Fixed: token type checked (Phase 1); 15-minute access tokens, server-side rotating refresh tokens with reuse detection and revocation (Phase 2).* *Earlier note: Revocation and rotation are still Phase 2.* 🔴 | **Refresh tokens work as access tokens**: `get_current_user` never checks `type`, so a 30-day refresh token is accepted as a bearer token. The access-token lifetime is 8 days. Tokens are not revoked on logout and refresh-token reuse is not detected. | [auth.py:60-65](backend/app/api/v1/endpoints/auth.py#L60), [config.py:25](backend/app/core/config.py#L25) |
+| S6 | ✅ *Fixed in Phase 2.* 🔴 | `SECRET_KEY` defaults to a random value per process, so tokens break on every restart and are inconsistent across workers. Database credentials default to `postgres/postgres`. Both should be required settings. | [config.py:24](backend/app/core/config.py#L24) |
+| S7 | ✅ *Fixed: no endpoint returns another user's email (Phase 1); only admins see emails, through `/admin/users` (Phase 2).* *Earlier note: Still to do in Phase 2: decide what `/users/{id}` should show.* 🟠 | PII exposure: `GET /users/{id}` is public and returns email, status and `last_login_at`. Order, message and gig responses embed `UserResponse`, which includes the email. Listings fall back to showing the **email** as the seller name. This enables user enumeration and lets people move deals off the platform. | [users.py:85](backend/app/api/v1/endpoints/users.py#L85), [gigs.py:258](backend/app/api/v1/endpoints/gigs.py#L258) |
+| S8 | ✅ *Fixed in Phase 2.* 🟠 | No rate limiting or lockout on login, registration or messaging. The `RATE_LIMIT_*` settings exist but are not used. | `config.py` |
+| S9 | 🟡 *Phase 2: URLs must be https, without credentials, and can be limited to `MEDIA_ALLOWED_HOSTS`. A real upload pipeline is still Phase 5.* 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
 | S10 | ✅ *Fixed in Phase 1.* 🟠 | Pagination has no upper bound (`limit=10_000_000` is accepted) on orders, messages and gig search. `MAX_LIMIT` is defined but never used. Request lists such as tags and FAQ are also unbounded. | [schemas/order.py:119](backend/app/schemas/order.py#L119), [schemas/message.py:49](backend/app/schemas/message.py#L49) |
 | S11 | 🟠 | Frontend dependencies: `npm audit` reports 27 advisories (3 critical, 16 high). This includes **`next@16.2.11` itself** (RCE advisories in image optimization). Most of the rest come from the `shadcn` CLI being listed as a *runtime* dependency. | `frontend/package.json` |
 | S12 | ✅ *Fixed in Phase 1.* 🟡 | The seller's reply to a review is sent as a query parameter, so it ends up in access logs. Review edits change `rating` without recomputing the aggregates. | [reviews.py:283](backend/app/api/v1/endpoints/reviews.py#L283) |
-| S13 | 🟡 | No security headers, no trusted-host check, and `/docs` plus OpenAPI are exposed publicly. | `main.py` |
+| S13 | ✅ *Fixed in Phase 2.* 🟡 | No security headers, no trusted-host check, and `/docs` plus OpenAPI are exposed publicly. | `main.py` |
 
 ### 1.3 Business logic: orders, money and reviews
 
 | # | Finding |
 |---|---|
 | M1 | **No payment provider.** "Escrow held" is only a database row; no money is ever captured, held or paid out. |
-| M2 | **Orders can never be delivered legitimately.** They start as `PENDING`, but delivery requires `ACTIVE`, and the only way to reach `ACTIVE` is the S2 hole. |
-| M3 | No row locking or idempotency: two concurrent `approve` calls each write a `release` transaction, and the same applies to `cancel`. |
-| M4 | ✅ *Integer math and a `PLATFORM_FEE_PERCENT` setting (Phase 1). The check constraint is still Phase 2.* Fee calculation uses float math (`int(price * 0.1)`) with a hard-coded 10% rate ([orders.py:51](backend/app/api/v1/endpoints/orders.py#L51)). Amounts are stored in minor units (good), but there is no `amount = fee + seller_amount` check constraint. |
+| M2 | ✅ *Fixed in Phase 2: an explicit `CONFIRM_PAYMENT` transition (PENDING → ACTIVE) exists for the Phase 3 webhook.* **Orders can never be delivered legitimately.** They start as `PENDING`, but delivery requires `ACTIVE`, and the only way to reach `ACTIVE` is the S2 hole. |
+| M3 | ✅ *Fixed in Phase 2: `SELECT … FOR UPDATE` on every transition, an `Idempotency-Key` header on checkout, a partial unique index on open disputes. Tested with concurrent requests.* No row locking or idempotency: two concurrent `approve` calls each write a `release` transaction, and the same applies to `cancel`. |
+| M4 | ✅ *Integer math and a `PLATFORM_FEE_PERCENT` setting (Phase 1); check constraints on amounts and the fee split (Phase 2).* Fee calculation uses float math (`int(price * 0.1)`) with a hard-coded 10% rate ([orders.py:51](backend/app/api/v1/endpoints/orders.py#L51)). Amounts are stored in minor units (good), but there is no `amount = fee + seller_amount` check constraint. |
 | M5 | No background worker: auto-release (`AUTO_RELEASE_DAYS`), late-delivery handling and `ESCROW_HOLD_DAYS` are configured but never used. |
-| M6 | 🟡 *The `dispute.id = None` notification bug is fixed (Phase 1); admin resolution is still Phase 2.* Disputes can be opened but there is no admin endpoint to resolve them. The notification is created with `dispute.id = None` because it is built before the flush ([orders.py:505](backend/app/api/v1/endpoints/orders.py#L505)). |
+| M6 | ✅ *Fixed: admins resolve disputes with a full refund, a release, or a partial refund (Phase 2).* Disputes can be opened but there is no admin endpoint to resolve them. The notification is created with `dispute.id = None` because it is built before the flush ([orders.py:505](backend/app/api/v1/endpoints/orders.py#L505)). |
 | M7 | The `transactions` table is not a ledger: there is no double-entry bookkeeping, no balances, no payouts or withdrawals, and no reconciliation. |
 | M8 | ✅ *Fixed in Phase 1.* The rating recalculation runs before the new review is flushed (`autoflush=False`), so **the new review is left out of the average** ([reviews.py:56-83](backend/app/api/v1/endpoints/reviews.py#L56)). |
 | M9 | Messaging only works inside an order, so buyers cannot ask a seller anything before purchasing. |
-| M10 | Notifications and favorites have tables but **no read endpoints**. Notifications are written but can never be fetched. |
+| M10 | ✅ *Fixed in Phase 2.* Notifications and favorites have tables but **no read endpoints**. Notifications are written but can never be fetched. |
 
 ### 1.4 Data and performance
 
@@ -157,31 +157,33 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 
 **Exit:** ✅ `uvicorn main:app` boots, `/docs` renders all 35 routes, and register → login → `/auth/me` passes in a test. CI has not run on GitHub yet; it runs on the first push.
 
-### Phase 2: Security and the order state machine (2–3 weeks)
+### Phase 2: Security and the order state machine ✅ (code done 2026-12-18)
 
 **Auth**
-- [x] Allow only `buyer` and `seller` at registration (Phase 1). Still to do: a CLI or seed script to create admins.
-- [ ] Email verification and password reset, using a transactional email provider and single-use hashed tokens with an expiry.
-- [ ] Access tokens of about 15 minutes. Check the `type` claim. Rotate refresh tokens and store them server-side (Redis or a database table) with reuse detection, and revoke them on logout or password change.
-- [ ] Make `SECRET_KEY` and the database credentials required. Fail fast if they are missing in production.
-- [ ] Rate limiting backed by Redis on auth, messaging and order creation.
+- [x] Only `buyer` and `seller` at registration. Admins are created with `python -m app.cli create-admin`.
+- [x] Email verification and password reset with single-use tokens, stored as SHA-256 hashes, with an expiry. Resending invalidates the previous link. Answers never reveal whether an email is registered.
+- [x] 15-minute access tokens with a checked `type` claim. Opaque refresh tokens stored server-side (`refresh_tokens`), rotated on every use; replaying a rotated token revokes the whole session family. Logout, password change and password reset revoke sessions.
+- [x] `ENVIRONMENT=staging|production` refuses to start with a weak `SECRET_KEY`, the default database password, `ALLOWED_HOSTS=*`, the in-memory rate limiter, or no SMTP server.
+- [x] Rate limits on login, registration, password reset, refresh, order creation, messages and reviews. Memory backend locally, Redis in production (both tested in CI).
+- [ ] **Connect a transactional email provider** (SMTP credentials in production). Until then, emails are written to the API log.
 
 **Authorization and correctness**
-- [ ] Replace the generic `PATCH /orders/{id}` with an explicit **transition table** (`from_state`, `action`, `actor` → `to_state`) enforced in one service, inside `SELECT … FOR UPDATE`, with idempotency keys on money-moving actions.
-- [ ] Define cancellation rules per state; disputed orders can only be resolved by an admin.
-- [ ] Gig moderation: sellers can only move between `DRAFT` → `PENDING_REVIEW` and `ACTIVE` ↔ `PAUSED`. Only admins approve or reject.
-- [ ] Separate **public** and **private** user schemas. Never return an email to a counterparty.
-- [ ] Cap `limit` at `MAX_LIMIT`, bound every list field, and validate URLs (https only, allowed hosts).
-- [ ] Admin endpoints: dispute resolution (full or partial refund, or release), user suspension, gig moderation queue.
-- [ ] Endpoints for listing and marking notifications, and for favorites.
-- [ ] Fix the review aggregate calculation (flush first, or maintain incrementally) and make the seller's reply a JSON body.
-- [ ] Security headers, `TrustedHostMiddleware`, and `/docs` disabled or protected in production.
+- [x] `PATCH /orders/{id}` only edits requirements. Every status change goes through one transition table (`app/application/orders.py`) under `SELECT … FOR UPDATE`; checkout accepts an `Idempotency-Key`.
+- [x] Cancellation rules per state: the buyer before payment or after a missed deadline, the seller until delivery, then only through a dispute. Only admins resolve disputes.
+- [x] Gig moderation: sellers submit, withdraw, pause and resume; only admins approve or reject (with a reason). Editing what buyers see on a published gig sends it back to review. Owners and admins can preview unpublished gigs.
+- [x] Public and private user schemas; emails only for the user themself and admins.
+- [x] `limit` capped, list fields and tags bounded, media URLs validated (https only, no credentials, optional host allow-list).
+- [x] Admin endpoints: moderation queue, approve and reject; disputes (refund, release, partial refund); user search, suspension (ends sessions, pauses gigs) and reactivation.
+- [x] Notifications (list, unread count, mark read) and favorites endpoints.
+- [x] Review aggregates and the JSON reply body (Phase 1).
+- [x] Security headers (CSP, nosniff, frame denial, HSTS when deployed), `TrustedHostMiddleware`, and `/docs` off by default when deployed. Check constraints on amounts, ratings and revisions.
 
 **Tests (definition of done)**
-- [ ] An **authorization matrix** test covering each endpoint × {anonymous, buyer, seller, other user, admin}.
-- [ ] Order state-machine tests covering every legal and illegal transition, including concurrent approve and cancel.
+- [x] An **authorization matrix**: every route is classified as public or lists who must be refused, and a test fails when a new route is not classified.
+- [x] The **state-machine table**: every (state × action × actor) combination, plus concurrent approve/approve and approve/dispute, and racing idempotent checkouts.
+- [ ] **Review the OWASP ASVS Level 1 checklist** with a human before launch. The code covers the authentication, session, access-control and input-validation items above, but nobody has gone through the checklist line by line yet.
 
-**Exit:** the OWASP ASVS Level 1 checklist is reviewed, and the authorization matrix and state-machine suites are green in CI.
+**Exit:** ✅ the authorization matrix and state-machine suites are green. Outstanding: an email provider and the ASVS review.
 
 ### Phase 3: Payments and escrow (3–4 weeks; depends on provider onboarding)
 
@@ -256,4 +258,4 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 | 2 | ✅ Gig model decided, migration `0002`, schema modules and enums merged |
 | 3 | ✅ Syntax and import errors fixed, pwdlib and PyJWT, the app boots |
 | 4 | ✅ pytest with a test database, auth and walkthrough tests, CI for both apps |
-| 5 | 🟡 S1 and S5 closed. Next: S2 and S3 (order PATCH, cancellation rules), the start of Phase 2. |
+| 5 | ✅ Phase 2: S1–S8 and S13 closed, state machine, moderation, admin tools |

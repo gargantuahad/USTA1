@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.domain.user import User, UserRole, UserStatus
+from app.schemas.common import MediaUrl, ShortText
 
 PUBLIC_NAME_FALLBACK = "Usta user"
 
@@ -34,8 +35,8 @@ class ProfileUpdate(BaseModel):
     bio: str | None = Field(None, max_length=5000)
     country: str | None = Field(None, max_length=100)
     city: str | None = Field(None, max_length=100)
-    languages: list[str] | None = Field(None, max_length=20)
-    avatar_url: str | None = Field(None, max_length=500)
+    languages: list[ShortText] | None = Field(None, max_length=20)
+    avatar_url: MediaUrl | None = None
 
 
 class UserResponse(BaseModel):
@@ -106,3 +107,27 @@ class RegisterRequest(BaseModel):
         if role == UserRole.ADMIN:
             raise ValueError("role must be 'buyer' or 'seller'")
         return role
+
+
+Password = Field(..., min_length=8, max_length=128)
+
+
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class TokenRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=200)
+
+
+class ResetPasswordRequest(TokenRequest):
+    new_password: str = Password
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., max_length=128)
+    new_password: str = Password
+
+
+class Message(BaseModel):
+    message: str

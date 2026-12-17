@@ -2,14 +2,14 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.common import Page, PageParams
+from app.schemas.common import MediaUrl, Page, PageParams
 
 
 class MessageCreate(BaseModel):
     order_id: int
     receiver_id: int
     content: str = Field(..., min_length=1, max_length=10000)
-    attachments: list[str] = Field(default=[], max_length=10)
+    attachments: list[MediaUrl] = Field(default=[], max_length=10)
 
 
 class MessageResponse(BaseModel):

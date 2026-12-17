@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
-from app.core.security import InvalidTokenError, decode_token
+from app.core.security import InvalidTokenError, decode_access_token
 from app.db.session import get_db
 from app.domain.user import User, UserRole, UserStatus
 
@@ -34,7 +34,7 @@ async def get_current_user(
     if not token:
         raise _unauthorized()
     try:
-        user_id = decode_token(token, expected_type="access")
+        user_id = decode_access_token(token)
     except InvalidTokenError:
         raise _unauthorized() from None
 
@@ -48,6 +48,22 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_optional_user(
+    token: Annotated[str | None, Depends(oauth2_scheme)],
+    db: DbSession,
+) -> User | None:
+    """The signed-in user, or None for anonymous requests and invalid tokens."""
+    if not token:
+        return None
+    try:
+        return await get_current_user(token, db)
+    except HTTPException:
+        return None
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 
 
 def require_role(*roles: UserRole) -> Callable[[User], Awaitable[User]]:

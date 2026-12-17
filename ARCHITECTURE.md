@@ -26,3 +26,7 @@ Rules
 - Every API endpoint must be typed.
 - Every component must have strict typing.
 - The database schema changes only through Alembic migrations.
+- Every relationship is `lazy="raise"`: load what a response needs explicitly (`selectinload`).
+- Order status changes only through `app/application/orders.py` (the transition table), with the row locked. Never assign `order.status` anywhere else.
+- Every new API route must be added to the authorization matrix in `backend/tests/test_authz_matrix.py`.
+- Money is an integer in the smallest currency unit. No floats.

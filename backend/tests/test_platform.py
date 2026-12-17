@@ -1,0 +1,137 @@
+"""Notifications, favorites, input validation, security headers and deploy-time settings."""
+
+import pytest
+from httpx import AsyncClient
+from pydantic import ValidationError
+
+from app.core.config import Settings, settings
+from tests.conftest import GIG_PAYLOAD, Market, place_order
+
+API = settings.API_V1_STR
+
+
+async def test_notifications(client: AsyncClient, market: Market) -> None:
+    await place_order(client, market, None)
+    await place_order(client, market, None)
+    inbox = await client.get(f"{API}/notifications", headers=market.h["seller"])
+    assert inbox.status_code == 200
+    body = inbox.json()
+    assert body["unread_count"] >= 2
+    new_orders = [n for n in body["items"] if n["type"] == "new_order"]
+    assert len(new_orders) == 2 and new_orders[0]["action_url"].startswith("/orders/")
+
+    first = new_orders[0]["id"]
+    read = await client.post(f"{API}/notifications/{first}/read", headers=market.h["seller"])
+    assert read.json()["is_read"] is True and read.json()["read_at"] is not None
+    unread = await client.get(
+        f"{API}/notifications", params={"unread_only": True}, headers=market.h["seller"]
+    )
+    assert first not in [n["id"] for n in unread.json()["items"]]
+    assert unread.json()["unread_count"] == body["unread_count"] - 1
+
+    marked = await client.post(f"{API}/notifications/read-all", headers=market.h["seller"])
+    assert marked.json()["marked_read"] == body["unread_count"] - 1
+    assert (await client.get(f"{API}/notifications", headers=market.h["seller"])).json()["unread_count"] == 0
+
+
+async def test_favorites(client: AsyncClient, market: Market) -> None:
+    gig_id = market.gig["id"]
+    for _ in range(2):  # saving twice is fine
+        assert (await client.put(f"{API}/favorites/{gig_id}", headers=market.h["buyer"])).status_code == 204
+    saved = await client.get(f"{API}/favorites", headers=market.h["buyer"])
+    assert [g["id"] for g in saved.json()["items"]] == [gig_id]
+    assert (await client.get(f"{API}/favorites", headers=market.h["other"])).json()["total"] == 0
+
+    # Paused gigs drop out of the list but stay saved.
+    await client.patch(f"{API}/gigs/{gig_id}/status", json={"status": "paused"}, headers=market.h["seller"])
+    assert (await client.get(f"{API}/favorites", headers=market.h["buyer"])).json()["total"] == 0
+    assert (await client.put(f"{API}/favorites/{gig_id}", headers=market.h["other"])).status_code == 404
+    await client.patch(f"{API}/gigs/{gig_id}/status", json={"status": "active"}, headers=market.h["seller"])
+    assert (await client.get(f"{API}/favorites", headers=market.h["buyer"])).json()["total"] == 1
+
+    assert (await client.delete(f"{API}/favorites/{gig_id}", headers=market.h["buyer"])).status_code == 204
+    assert (await client.get(f"{API}/favorites", headers=market.h["buyer"])).json()["total"] == 0
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "data:image/png;base64,AAAA",
+        "http://cdn.example.com/a.png",
+        "https://user:pass@cdn.example.com/a.png",
+        "//cdn.example.com/a.png",
+        "https://" + "a" * 500 + ".com",
+    ],
+)
+async def test_media_urls_are_validated(client: AsyncClient, market: Market, url: str) -> None:
+    response = await client.post(
+        f"{API}/gigs",
+        json={**GIG_PAYLOAD, "category_id": market.category["id"], "images": [url]},
+        headers=market.h["seller"],
+    )
+    assert response.status_code == 422, url
+
+
+async def test_media_hosts_can_be_restricted(
+    client: AsyncClient, market: Market, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "MEDIA_ALLOWED_HOSTS", ["cdn.usta.kz"])
+    profile = f"{API}/users/me/profile"
+    ok = await client.patch(
+        profile, json={"avatar_url": "https://img.cdn.usta.kz/me.png"}, headers=market.h["buyer"]
+    )
+    assert ok.status_code == 200, ok.text
+    for bad in ("https://cdn.example.com/me.png", "https://cdn.usta.kz.evil.com/me.png"):
+        rejected = await client.patch(profile, json={"avatar_url": bad}, headers=market.h["buyer"])
+        assert rejected.status_code == 422, bad
+
+
+async def test_list_fields_are_bounded(client: AsyncClient, market: Market) -> None:
+    too_many = {**GIG_PAYLOAD, "category_id": market.category["id"], "tags": [f"t{i}" for i in range(11)]}
+    assert (await client.post(f"{API}/gigs", json=too_many, headers=market.h["seller"])).status_code == 422
+    long_tag = {**GIG_PAYLOAD, "category_id": market.category["id"], "tags": ["x" * 51]}
+    assert (await client.post(f"{API}/gigs", json=long_tag, headers=market.h["seller"])).status_code == 422
+
+
+async def test_security_headers(client: AsyncClient) -> None:
+    response = await client.get(f"{API}/categories")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["content-security-policy"].startswith("default-src 'none'")
+    auth = await client.post(f"{API}/auth/forgot-password", json={"email": "a@example.com"})
+    assert auth.headers["cache-control"] == "no-store"
+
+
+def _deployed(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "ENVIRONMENT": "production",
+        "SECRET_KEY": "s" * 40,
+        "POSTGRES_PASSWORD": "a-real-database-password",
+        "ALLOWED_HOSTS": "api.usta.kz",
+        "RATE_LIMIT_BACKEND": "redis",
+        "SMTP_HOST": "smtp.example.com",
+    }
+    values.update(overrides)
+    return Settings.model_validate(values)
+
+
+def test_production_settings_are_checked() -> None:
+    good = _deployed()
+    assert good.is_deployed and not good.docs_enabled
+    assert good.ALLOWED_HOSTS == ["api.usta.kz"]
+    for bad in (
+        {"SECRET_KEY": "short"},
+        {"POSTGRES_PASSWORD": "postgres"},
+        {"ALLOWED_HOSTS": "*"},
+        {"RATE_LIMIT_BACKEND": "memory"},
+        {"SMTP_HOST": None},
+    ):
+        with pytest.raises(ValidationError, match="Unsafe production settings"):
+            _deployed(**bad)
+    assert _deployed(ENABLE_DOCS=True).docs_enabled
+
+
+def test_local_settings_get_a_secret_key() -> None:
+    local = Settings.model_validate({"SECRET_KEY": ""})
+    assert len(local.SECRET_KEY) >= 32 and local.docs_enabled

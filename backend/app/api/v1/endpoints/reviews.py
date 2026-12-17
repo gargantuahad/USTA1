@@ -1,12 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
+from app.api.rate_limit import user_rate_limit
 from app.api.v1.serializers import review_list_item
 from app.application.notifications import notify
 from app.domain.marketplace import Gig, Order, OrderStatus, Review
@@ -55,7 +56,12 @@ async def _recalculate_ratings(db: AsyncSession, gig_id: int, seller_id: int) ->
         profile.review_count = seller_count
 
 
-@router.post("", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=ReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(user_rate_limit("create-review", limit=20, window_seconds=3600))],
+)
 async def create_review(review_data: ReviewCreate, current_user: CurrentUser, db: DbSession) -> Review:
     result = await db.execute(
         select(Order).options(selectinload(Order.gig)).where(Order.id == review_data.order_id)

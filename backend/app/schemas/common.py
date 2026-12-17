@@ -1,10 +1,33 @@
-from typing import Any, Generic, Self, TypeVar
+from typing import Annotated, Any, Generic, Self, TypeVar
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from app.core.config import settings
 
 T = TypeVar("T")
+
+
+def _check_media_url(url: str) -> str:
+    """Only https links to allowed hosts. Blocks javascript:, data:, plain http and lookalikes."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    local = not settings.is_deployed and parts.scheme == "http" and host in ("localhost", "127.0.0.1")
+    if parts.scheme != "https" and not local:
+        raise ValueError("must be an https URL")
+    if not host or parts.username or parts.password:
+        raise ValueError("must be a plain https URL with a host name")
+    allowed = settings.MEDIA_ALLOWED_HOSTS
+    if allowed and not local and not any(host == h or host.endswith(f".{h}") for h in allowed):
+        raise ValueError("this host is not allowed for media")
+    return url
+
+
+MediaUrl = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=500), AfterValidator(_check_media_url)
+]
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, min_length=1, max_length=50)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
 class PageParams(BaseModel):

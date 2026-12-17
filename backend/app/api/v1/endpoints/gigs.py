@@ -5,13 +5,14 @@ from sqlalchemy import Select, delete, exists, func, or_, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
-from app.api.deps import CurrentUser, DbSession, SellerUser
+from app.api.deps import CurrentUser, DbSession, OptionalUser, SellerUser
 from app.api.v1.serializers import gig_list_item, gig_list_options
 from app.domain.marketplace import Category, Gig, GigImage, GigPackage, GigStatus, Order
 from app.domain.user import Profile, User, UserRole
 from app.schemas.gig import (
     CategoryResponse,
     GigCreate,
+    GigListPage,
     GigPackageCreate,
     GigPackageResponse,
     GigPackageUpdate,
@@ -20,6 +21,7 @@ from app.schemas.gig import (
     GigSearchResponse,
     GigStatusUpdate,
     GigUpdate,
+    MyGigFilters,
 )
 
 router = APIRouter()
@@ -35,7 +37,7 @@ def gig_detail_options() -> list[_AbstractLoad]:
     ]
 
 
-async def _load_gig_detail(db: DbSession, gig_id: int) -> Gig:
+async def load_gig_detail(db: DbSession, gig_id: int) -> Gig:
     result = await db.execute(
         select(Gig)
         .options(*gig_detail_options())
@@ -48,9 +50,23 @@ async def _load_gig_detail(db: DbSession, gig_id: int) -> Gig:
     return gig
 
 
+# Status changes a seller may make on their own gig. Everything else needs a moderator.
+SELLER_GIG_TRANSITIONS: dict[GigStatus, frozenset[GigStatus]] = {
+    GigStatus.DRAFT: frozenset({GigStatus.PENDING_REVIEW}),
+    GigStatus.REJECTED: frozenset({GigStatus.PENDING_REVIEW}),
+    GigStatus.PENDING_REVIEW: frozenset({GigStatus.DRAFT}),
+    GigStatus.ACTIVE: frozenset({GigStatus.PAUSED}),
+    GigStatus.PAUSED: frozenset({GigStatus.ACTIVE}),
+}
+# Editing these fields on a published gig sends it back to moderation.
+MODERATED_FIELDS = frozenset(
+    {"title", "description", "short_description", "tags", "faq", "images", "video_url"}
+)
+
+
 async def _get_owned_gig(db: DbSession, gig_id: int, user: User) -> Gig:
     gig = await db.get(Gig, gig_id)
-    if gig is None:
+    if gig is None or gig.status == GigStatus.DELETED:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
     if gig.seller_id != user.id and user.role != UserRole.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
@@ -83,7 +99,7 @@ async def create_gig(gig_data: GigCreate, current_user: SellerUser, db: DbSessio
     gig.images = [GigImage(url=url, sort_order=i) for i, url in enumerate(gig_data.images)]
     db.add(gig)
     await db.commit()
-    return await _load_gig_detail(db, gig.id)
+    return await load_gig_detail(db, gig.id)
 
 
 def _apply_filters(query: Select[tuple[Gig]], filters: GigSearchFilters) -> Select[tuple[Gig]]:
@@ -160,11 +176,41 @@ async def search_gigs(filters: Annotated[GigSearchFilters, Query()], db: DbSessi
     )
 
 
+@router.get("/mine", response_model=GigListPage)
+async def get_my_gigs(
+    current_user: SellerUser,
+    db: DbSession,
+    params: Annotated[MyGigFilters, Query()],
+) -> GigListPage:
+    """The seller's own gigs in every status except deleted."""
+    query = select(Gig).where(Gig.seller_id == current_user.id, Gig.status != GigStatus.DELETED)
+    if params.status is not None:
+        query = query.where(Gig.status == params.status)
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
+    result = await db.execute(
+        query.options(*gig_list_options())
+        .order_by(Gig.updated_at.desc(), Gig.id.desc())
+        .offset(params.offset)
+        .limit(params.limit)
+    )
+    return GigListPage.build([gig_list_item(g) for g in result.scalars().all()], total, params)
+
+
 @router.get("/{gig_id}", response_model=GigResponse)
-async def get_gig(gig_id: int, db: DbSession) -> Gig:
-    # Count the view first with an atomic UPDATE, then load the gig. (Loading first would leave
-    # the gig's updated_at stale after the UPDATE, and refreshing it needs a lazy load.)
-    # TODO(Phase 2): let the owner and admins see non-active gigs.
+async def get_gig(gig_id: int, db: DbSession, viewer: OptionalUser) -> Gig:
+    # The owner and admins can preview gigs that are not published; nobody else can.
+    gig = await db.get(Gig, gig_id)
+    if gig is None or gig.status == GigStatus.DELETED:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
+    if gig.status != GigStatus.ACTIVE:
+        if viewer is None or (viewer.id != gig.seller_id and viewer.role != UserRole.ADMIN):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
+        return await load_gig_detail(db, gig_id)
+    if viewer is not None and viewer.id == gig.seller_id:
+        return await load_gig_detail(db, gig_id)  # sellers do not inflate their own views
+
+    # Count the view with an atomic UPDATE, then reload. (The reload uses populate_existing,
+    # so updated_at is fresh without a lazy load.)
     counted = await db.execute(
         update(Gig)
         .where(Gig.id == gig_id, Gig.status == GigStatus.ACTIVE)
@@ -174,7 +220,7 @@ async def get_gig(gig_id: int, db: DbSession) -> Gig:
     if counted.scalar_one_or_none() is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Gig not found")
     await db.commit()
-    return await _load_gig_detail(db, gig_id)
+    return await load_gig_detail(db, gig_id)
 
 
 @router.patch("/{gig_id}", response_model=GigResponse)
@@ -190,19 +236,32 @@ async def update_gig(gig_id: int, gig_data: GigUpdate, current_user: CurrentUser
     if gig_data.images is not None:
         await db.execute(delete(GigImage).where(GigImage.gig_id == gig.id))
         db.add_all(GigImage(gig_id=gig.id, url=url, sort_order=i) for i, url in enumerate(gig_data.images))
+    edited = gig_data.model_fields_set & MODERATED_FIELDS
+    if edited and current_user.role != UserRole.ADMIN and gig.status in (GigStatus.ACTIVE, GigStatus.PAUSED):
+        gig.status = GigStatus.PENDING_REVIEW
     await db.commit()
-    return await _load_gig_detail(db, gig.id)
+    return await load_gig_detail(db, gig.id)
 
 
 @router.patch("/{gig_id}/status", response_model=GigResponse)
 async def update_gig_status(
     gig_id: int, status_data: GigStatusUpdate, current_user: CurrentUser, db: DbSession
 ) -> Gig:
-    # TODO(Phase 2, ROADMAP S4): sellers must not be able to publish (ACTIVE) without moderation.
     gig = await _get_owned_gig(db, gig_id, current_user)
+    if gig.seller_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Moderators use the admin endpoints"
+        )
+    if status_data.status not in SELLER_GIG_TRANSITIONS.get(gig.status, frozenset()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot change a {gig.status} gig to {status_data.status}",
+        )
+    if status_data.status == GigStatus.PENDING_REVIEW:
+        gig.rejection_reason = None
     gig.status = status_data.status
     await db.commit()
-    return await _load_gig_detail(db, gig.id)
+    return await load_gig_detail(db, gig.id)
 
 
 @router.delete("/{gig_id}", status_code=status.HTTP_204_NO_CONTENT)

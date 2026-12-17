@@ -67,9 +67,12 @@ async def _setup(client: AsyncClient, db: AsyncSession) -> dict[str, Any]:
         headers=h["seller"],
     )
     assert gig.status_code == 201, gig.text
-    activated = await client.patch(
-        f"{API}/gigs/{gig.json()['id']}/status", json={"status": "active"}, headers=h["seller"]
+    gig_id = gig.json()["id"]
+    submitted = await client.patch(
+        f"{API}/gigs/{gig_id}/status", json={"status": "pending_review"}, headers=h["seller"]
     )
+    assert submitted.status_code == 200, submitted.text
+    activated = await client.post(f"{API}/admin/gigs/{gig_id}/approve", headers=h["admin"])
     assert activated.status_code == 200, activated.text
     return {
         "admin": admin,
@@ -298,37 +301,3 @@ async def test_order_lifecycle_review_and_messages(client: AsyncClient, db: Asyn
     notifications = (await db.execute(select(Notification.type))).scalars().all()
     assert "new_review" in notifications
     assert "new_message" in notifications
-
-
-async def test_cancel_and_dispute(client: AsyncClient, db: AsyncSession) -> None:
-    s = await _setup(client, db)
-    h = s["h"]
-    package_id = s["gig"]["packages"][0]["id"]
-    orders = []
-    for _ in range(2):
-        created = await client.post(
-            f"{API}/orders",
-            json={"gig_id": s["gig"]["id"], "package_id": package_id},
-            headers=h["buyer"],
-        )
-        orders.append(created.json())
-
-    cancelled = await client.post(
-        f"{API}/orders/{orders[0]['id']}/cancel", json={"reason": "Changed my mind"}, headers=h["buyer"]
-    )
-    assert cancelled.status_code == 200, cancelled.text
-    assert cancelled.json()["escrow_status"] == "refunded"
-
-    disputed = await client.post(
-        f"{API}/orders/{orders[1]['id']}/dispute", json={"reason": "No response"}, headers=h["buyer"]
-    )
-    assert disputed.status_code == 200, disputed.text
-    assert disputed.json()["status"] == "disputed"
-    duplicate = await client.post(
-        f"{API}/orders/{orders[1]['id']}/dispute", json={"reason": "Again"}, headers=h["buyer"]
-    )
-    assert duplicate.status_code == 400
-
-    alert = (await db.execute(select(Notification).where(Notification.type == "dispute_opened"))).scalar_one()
-    assert alert.user_id == s["admin"].id
-    assert alert.related_entity_id is not None
