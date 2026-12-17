@@ -1,8 +1,9 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.api import api_router
 from app.core.config import settings
@@ -16,13 +17,42 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await engine.dispose()
 
 
+docs = settings.docs_enabled
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Usta Marketplace API",
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    openapi_url=f"{settings.API_V1_STR}/openapi.json" if docs else None,
+    docs_url="/docs" if docs else None,
+    redoc_url="/redoc" if docs else None,
     lifespan=lifespan,
 )
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+# The API returns JSON only. The Swagger UI pages need scripts from a CDN, so they are exempt.
+API_CSP = "default-src 'none'; frame-ancestors 'none'"
+DOCS_PATHS = ("/docs", "/redoc")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if not request.url.path.startswith(DOCS_PATHS):
+        response.headers.setdefault("Content-Security-Policy", API_CSP)
+    if settings.is_deployed:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+    if request.url.path.startswith(f"{settings.API_V1_STR}/auth"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 if settings.BACKEND_CORS_ORIGINS:
     app.add_middleware(
@@ -30,9 +60,12 @@ if settings.BACKEND_CORS_ORIGINS:
         # AnyHttpUrl adds a trailing slash; browsers send the Origin header without one.
         allow_origins=[str(origin).rstrip("/") for origin in settings.BACKEND_CORS_ORIGINS],
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
+
+# Added last so it runs first: reject requests for host names this API does not serve.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.ALLOWED_HOSTS))
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 

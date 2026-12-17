@@ -2,7 +2,7 @@
 
 A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) for Kazakhstan and Central Asia.
 
-> **Status: early development.** The API runs and is tested, but it has known security gaps and no payments yet (see [ROADMAP.md](ROADMAP.md), Phase 2 onward). The frontend is still the Next.js starter page.
+> **Status: early development.** The API runs and is tested (auth, orders, moderation, admin tools), but there are **no real payments yet** (see [ROADMAP.md](ROADMAP.md), Phase 3 onward). The frontend is still the Next.js starter page.
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -38,10 +38,12 @@ venv/bin/uvicorn main:app --reload
 
 The API serves on http://localhost:8000, with interactive docs at http://localhost:8000/docs.
 
-New accounts start as `pending_verification` and cannot log in until email verification exists (Phase 2). For local testing, activate one by hand:
+New accounts start as `pending_verification` and must confirm their email before they can log in. Without `SMTP_HOST`, the verification email (with its link) is printed in the API log, so locally you can copy the token from there and call `POST /api/v1/auth/verify-email`.
+
+Create an admin account (admins cannot register through the API):
 
 ```bash
-psql -d usta_marketplace -c "UPDATE users SET status = 'ACTIVE', is_verified = true WHERE email = 'you@example.com'"
+venv/bin/python -m app.cli create-admin you@example.com --name "Your Name"
 ```
 
 **Checks** (the same ones CI runs):

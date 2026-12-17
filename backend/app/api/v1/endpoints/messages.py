@@ -1,11 +1,12 @@
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import CursorResult, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
+from app.api.rate_limit import user_rate_limit
 from app.api.v1.serializers import display_name
 from app.application.notifications import notify
 from app.domain.marketplace import Message, Order
@@ -31,7 +32,12 @@ async def _get_order_as_party(db: AsyncSession, order_id: int, user: User) -> Or
     return order
 
 
-@router.post("", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(user_rate_limit("send-message", limit=30, window_seconds=60))],
+)
 async def send_message(message_data: MessageCreate, current_user: CurrentUser, db: DbSession) -> Message:
     order = await _get_order_as_party(db, message_data.order_id, current_user)
     expected_receiver = order.seller_id if order.buyer_id == current_user.id else order.buyer_id

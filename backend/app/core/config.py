@@ -1,16 +1,23 @@
 import secrets
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AnyHttpUrl, BeforeValidator, computed_field
+from pydantic import AnyHttpUrl, BeforeValidator, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def parse_cors(v: Any) -> list[str] | str:
+def parse_list(v: Any) -> list[str] | str:
+    """Accept a comma-separated string or a JSON list from the environment."""
     if isinstance(v, str) and not v.startswith("["):
-        return [i.strip() for i in v.split(",")]
+        return [i.strip() for i in v.split(",") if i.strip()]
     elif isinstance(v, list | str):
         return v
     raise ValueError(v)
+
+
+# Kept for backwards compatibility with existing imports.
+parse_cors = parse_list
+
+Environment = Literal["local", "test", "staging", "production"]
 
 
 class Settings(BaseSettings):
@@ -20,13 +27,24 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # "staging" and "production" refuse to start with development defaults (see the validator).
+    ENVIRONMENT: Environment = "local"
+
     API_V1_STR: str = "/api/v1"
-    SECRET_KEY: str = secrets.token_urlsafe(32)
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8  # 8 days
+    # Required outside local/test. The random fallback logs everyone out on each restart.
+    SECRET_KEY: str = ""
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    EMAIL_VERIFICATION_EXPIRE_HOURS: int = 48
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 60
     PROJECT_NAME: str = "Usta Marketplace"
     DEBUG: bool = False
     VERSION: str = "1.0.0"
+
+    # Public URL of the web app, used in links inside emails.
+    FRONTEND_URL: str = "http://localhost:3000"
+    # Host headers the API answers to (TrustedHostMiddleware). "*" only in local/test.
+    ALLOWED_HOSTS: Annotated[list[str] | str, BeforeValidator(parse_list)] = ["*"]
 
     # Database
     POSTGRES_SERVER: str = "localhost"
@@ -41,19 +59,19 @@ class Settings(BaseSettings):
         return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
     # CORS
-    BACKEND_CORS_ORIGINS: Annotated[list[AnyHttpUrl] | str, BeforeValidator(parse_cors)] = [
+    BACKEND_CORS_ORIGINS: Annotated[list[AnyHttpUrl] | str, BeforeValidator(parse_list)] = [
         AnyHttpUrl("http://localhost:3000"),
         AnyHttpUrl("http://localhost:8000"),
     ]
 
-    # Email
+    # Email. Without SMTP_HOST, emails are written to the log instead of being sent.
     SMTP_TLS: bool = True
     SMTP_PORT: int = 587
     SMTP_HOST: str | None = None
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
-    EMAILS_FROM_EMAIL: str | None = None
-    EMAILS_FROM_NAME: str | None = None
+    EMAILS_FROM_EMAIL: str = "no-reply@usta.local"
+    EMAILS_FROM_NAME: str = "Usta"
 
     # Redis
     REDIS_HOST: str = "localhost"
@@ -65,28 +83,59 @@ class Settings(BaseSettings):
     def REDIS_URL(self) -> str:
         return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
+    # Hosts that image, video and attachment URLs may point to (your CDN or storage bucket).
+    # Empty allows any https host; set it before launch so users cannot embed arbitrary links.
+    MEDIA_ALLOWED_HOSTS: Annotated[list[str] | str, BeforeValidator(parse_list)] = []
+    # Serve /docs and the OpenAPI schema. Off by default in staging and production.
+    ENABLE_DOCS: bool | None = None
+
     # File Upload
     UPLOAD_DIR: str = "uploads"
     MAX_FILE_SIZE: int = 10 * 1024 * 1024  # 10MB
     ALLOWED_EXTENSIONS: set[str] = {"jpg", "jpeg", "png", "webp", "gif"}
 
-    # Rate Limiting
-    RATE_LIMIT_REQUESTS: int = 100
-    RATE_LIMIT_WINDOW: int = 60  # seconds
-
-    # Pagination
-    DEFAULT_PAGE_SIZE: int = 20
-    MAX_PAGE_SIZE: int = 100
+    # Rate limiting. "memory" counts per process (fine for one worker); use "redis" when the
+    # API runs as several processes or machines so they share the counters.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_BACKEND: Literal["memory", "redis"] = "memory"
 
     # Escrow and fees
     PLATFORM_FEE_PERCENT: int = 10
     ESCROW_HOLD_DAYS: int = 14
     AUTO_RELEASE_DAYS: int = 3
 
-    # Pagination defaults
-    DEFAULT_PAGE: int = 1
+    # Pagination
     DEFAULT_LIMIT: int = 20
     MAX_LIMIT: int = 100
+
+    @property
+    def docs_enabled(self) -> bool:
+        return self.ENABLE_DOCS if self.ENABLE_DOCS is not None else not self.is_deployed
+
+    @property
+    def is_deployed(self) -> bool:
+        return self.ENVIRONMENT in ("staging", "production")
+
+    @model_validator(mode="after")
+    def _check_deployed_settings(self) -> Self:
+        if not self.is_deployed:
+            if not self.SECRET_KEY:
+                self.SECRET_KEY = secrets.token_urlsafe(32)
+            return self
+        problems = []
+        if len(self.SECRET_KEY) < 32:
+            problems.append("SECRET_KEY must be set to at least 32 characters")
+        if self.POSTGRES_PASSWORD in ("", "postgres", "change-me"):
+            problems.append("POSTGRES_PASSWORD must not be a development default")
+        if "*" in self.ALLOWED_HOSTS:
+            problems.append("ALLOWED_HOSTS must list the real host names")
+        if self.RATE_LIMIT_BACKEND != "redis":
+            problems.append("RATE_LIMIT_BACKEND must be 'redis'")
+        if not self.SMTP_HOST:
+            problems.append("SMTP_HOST must be set so verification emails are sent")
+        if problems:
+            raise ValueError(f"Unsafe {self.ENVIRONMENT} settings: " + "; ".join(problems))
+        return self
 
 
 settings = Settings()

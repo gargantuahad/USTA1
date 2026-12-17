@@ -4,11 +4,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.marketplace import GigStatus, PackageType
-from app.schemas.common import Page, PageParams
+from app.schemas.common import MediaUrl, Page, PageParams, Tag
 from app.schemas.user import UserPublic
-
-Tag = Field(min_length=1, max_length=50)
-
 
 # --- Categories ---------------------------------------------------------------------------------
 
@@ -109,12 +106,12 @@ class GigCreate(BaseModel):
     description: str = Field(..., min_length=50, max_length=10000)
     short_description: str | None = Field(None, max_length=500)
     delivery_time_days: int = Field(..., ge=1, le=365)
-    tags: list[str] = Field(default=[], max_length=10)
+    tags: list[Tag] = Field(default=[], max_length=10)
     requirements: str | None = Field(None, max_length=5000)
     faq: list[GigFAQItem] = Field(default=[], max_length=20)
-    video_url: str | None = Field(None, max_length=500)
+    video_url: MediaUrl | None = None
     packages: list[GigPackageCreate] = Field(..., min_length=1, max_length=3)
-    images: list[str] = Field(default=[], max_length=8, description="Image URLs, in display order")
+    images: list[MediaUrl] = Field(default=[], max_length=8, description="Image URLs, in display order")
 
 
 class GigUpdate(BaseModel):
@@ -123,15 +120,26 @@ class GigUpdate(BaseModel):
     description: str | None = Field(None, min_length=50, max_length=10000)
     short_description: str | None = Field(None, max_length=500)
     delivery_time_days: int | None = Field(None, ge=1, le=365)
-    tags: list[str] | None = Field(None, max_length=10)
+    tags: list[Tag] | None = Field(None, max_length=10)
     requirements: str | None = Field(None, max_length=5000)
     faq: list[GigFAQItem] | None = Field(None, max_length=20)
-    video_url: str | None = Field(None, max_length=500)
-    images: list[str] | None = Field(None, max_length=8, description="Replaces all images")
+    video_url: MediaUrl | None = None
+    images: list[MediaUrl] | None = Field(None, max_length=8, description="Replaces all images")
 
 
 class GigStatusUpdate(BaseModel):
+    """What a seller may request: submit for review (pending_review), withdraw (draft),
+    pause, or resume (active, only from paused). Approval and rejection are admin actions."""
+
     status: GigStatus
+
+
+class MyGigFilters(PageParams):
+    status: GigStatus | None = None
+
+
+class GigRejection(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=2000)
 
 
 class GigResponse(BaseModel):
@@ -158,6 +166,7 @@ class GigResponse(BaseModel):
     requirements: str | None = None
     faq: list[GigFAQItem]
     video_url: str | None = None
+    rejection_reason: str | None = None
     created_at: datetime
     updated_at: datetime
     packages: list[GigPackageResponse]
@@ -193,7 +202,7 @@ class GigSearchFilters(PageParams):
     delivery_days: int | None = Field(None, ge=1, description="Maximum delivery time in days")
     seller_level: int | None = Field(None, ge=0)
     min_rating: float | None = Field(None, ge=0, le=5)
-    tags: list[str] | None = Field(None, max_length=10)
+    tags: list[Tag] | None = Field(None, max_length=10)
     sort_by: Literal["relevance", "price_asc", "price_desc", "rating", "newest", "delivery_time"] = (
         "relevance"
     )

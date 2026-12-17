@@ -27,6 +27,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       POSTGRES_SERVER: localhost
       POSTGRES_PORT: "5432"
@@ -58,6 +64,10 @@ jobs:
           alembic upgrade head
       - name: Tests
         run: pytest -q
+      - name: Tests with the Redis rate limiter
+        run: pytest -q tests/test_auth.py -k rate_limited
+        env:
+          RATE_LIMIT_BACKEND: redis
 
   frontend:
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -45,6 +47,17 @@ class OrderStatus(enum.StrEnum):
     COMPLETED = "completed"
     CANCELLED = "cancelled"
     DISPUTED = "disputed"
+
+
+class DisputeStatus(enum.StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class DisputeOutcome(enum.StrEnum):
+    REFUND = "refund"  # full refund to the buyer, order cancelled
+    RELEASE = "release"  # seller is paid, order completed
+    PARTIAL = "partial"  # buyer gets refund_amount back, the seller is paid the rest
 
 
 class EscrowStatus(enum.StrEnum):
@@ -99,6 +112,8 @@ class Gig(BaseModel):
     # List of {"question": str, "answer": str}
     faq: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, nullable=False)
     video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Set by a moderator when status becomes REJECTED; cleared when resubmitted.
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     seller: Mapped[User] = relationship(back_populates="gigs", foreign_keys=[seller_id], lazy="raise")
     category: Mapped[Category] = relationship(back_populates="gigs", lazy="raise")
@@ -126,6 +141,8 @@ class Gig(BaseModel):
         Index("ix_gigs_status", "status"),
         Index("ix_gigs_rating", "rating"),
         Index("ix_gigs_tags", "tags", postgresql_using="gin"),
+        CheckConstraint("rating >= 0 AND rating <= 5", name="ck_gigs_rating_range"),
+        CheckConstraint("delivery_time_days > 0", name="ck_gigs_delivery_positive"),
     )
 
 
@@ -162,6 +179,9 @@ class GigPackage(BaseModel):
     __table_args__ = (
         UniqueConstraint("gig_id", "type", name="uq_gig_package_type"),
         Index("ix_gig_packages_gig_id", "gig_id"),
+        CheckConstraint("price >= 0", name="ck_gig_packages_price_non_negative"),
+        CheckConstraint("delivery_time_days > 0", name="ck_gig_packages_delivery_positive"),
+        CheckConstraint("revisions >= 0", name="ck_gig_packages_revisions_non_negative"),
     )
 
 
@@ -192,6 +212,8 @@ class Order(BaseModel):
     cancellation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     revision_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_revisions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Client-supplied Idempotency-Key header: retrying a create returns the same order.
+    idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     gig: Mapped[Gig] = relationship(back_populates="orders", lazy="raise")
     buyer: Mapped[User] = relationship(
@@ -220,6 +242,15 @@ class Order(BaseModel):
         Index("ix_orders_gig_id", "gig_id"),
         Index("ix_orders_status", "status"),
         Index("ix_orders_escrow_status", "escrow_status"),
+        UniqueConstraint("buyer_id", "idempotency_key", name="uq_orders_buyer_idempotency_key"),
+        CheckConstraint("amount >= 0", name="ck_orders_amount_non_negative"),
+        CheckConstraint("platform_fee >= 0", name="ck_orders_fee_non_negative"),
+        CheckConstraint("seller_amount >= 0", name="ck_orders_seller_amount_non_negative"),
+        CheckConstraint("platform_fee + seller_amount <= amount", name="ck_orders_amount_split"),
+        CheckConstraint(
+            "revision_count >= 0 AND revision_count <= max_revisions", name="ck_orders_revisions"
+        ),
+        CheckConstraint("buyer_id <> seller_id", name="ck_orders_not_self"),
     )
 
 
@@ -247,6 +278,7 @@ class Review(BaseModel):
 
     __table_args__ = (
         UniqueConstraint("order_id", "reviewer_id", name="uq_review_order_reviewer"),
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_reviews_rating_range"),
         Index("ix_reviews_gig_id", "gig_id"),
         Index("ix_reviews_seller_id", "seller_id"),
         Index("ix_reviews_rating", "rating"),
@@ -302,6 +334,7 @@ class Transaction(BaseModel):
         Index("ix_transactions_order_id", "order_id"),
         Index("ix_transactions_user_id", "user_id"),
         Index("ix_transactions_status", "status"),
+        CheckConstraint("amount >= 0", name="ck_transactions_amount_non_negative"),
     )
 
 
@@ -348,9 +381,12 @@ class Dispute(BaseModel):
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), nullable=False)
     initiator_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
-    # open, in_review, resolved, closed
-    status: Mapped[str] = mapped_column(String(50), default="open", nullable=False)
+    # A DisputeStatus value (stored as text).
+    status: Mapped[str] = mapped_column(String(50), default=DisputeStatus.OPEN, nullable=False)
     resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A DisputeOutcome value, set when resolved.
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    refund_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
     resolved_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -363,4 +399,14 @@ class Dispute(BaseModel):
     __table_args__ = (
         Index("ix_disputes_order_id", "order_id"),
         Index("ix_disputes_status", "status"),
+        # At most one open dispute per order.
+        Index(
+            "uq_disputes_one_open_per_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        CheckConstraint(
+            "refund_amount IS NULL OR refund_amount >= 0", name="ck_disputes_refund_non_negative"
+        ),
     )

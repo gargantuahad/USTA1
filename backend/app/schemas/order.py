@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.marketplace import EscrowStatus, GigStatus, OrderStatus
-from app.schemas.common import Page, PageParams
+from app.schemas.common import MediaUrl, Page, PageParams
 from app.schemas.gig import GigPackageResponse
 from app.schemas.user import UserPublic
 
@@ -16,20 +16,22 @@ class OrderCreate(BaseModel):
 
 
 class OrderUpdate(BaseModel):
-    # TODO(Phase 2, ROADMAP S2): this lets either party set any status. Replace with explicit
-    # transitions enforced by a state machine.
-    status: OrderStatus | None = None
-    requirements: str | None = Field(None, max_length=5000)
+    """The buyer may change the requirements until the seller delivers. Status changes go
+    through the action endpoints (deliver, approve, cancel, ...), never through PATCH."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    requirements: str = Field(..., max_length=5000)
 
 
 class OrderDeliveryRequest(BaseModel):
     delivery_message: str = Field(..., min_length=1, max_length=5000)
-    attachments: list[str] = Field(default=[], max_length=10)
+    attachments: list[MediaUrl] = Field(default=[], max_length=10)
 
 
 class OrderRevisionRequest(BaseModel):
     revision_message: str = Field(..., min_length=1, max_length=5000)
-    attachments: list[str] = Field(default=[], max_length=10)
+    attachments: list[MediaUrl] = Field(default=[], max_length=10)
 
 
 class OrderCancellationRequest(BaseModel):

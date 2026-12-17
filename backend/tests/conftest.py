@@ -8,21 +8,27 @@ import os
 
 os.environ["POSTGRES_DB"] = os.environ.get("TEST_POSTGRES_DB", "usta_test")
 
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import asyncpg
 import pytest
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
+from app.api.rate_limit import limiter
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import Base, async_session_maker, engine
+from app.domain.marketplace import Order, OrderStatus
 from app.domain.user import Profile, User, UserRole, UserStatus
+from app.infrastructure.email import Email, get_email_sender
 from main import app
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -55,8 +61,42 @@ async def database() -> AsyncIterator[None]:
     await engine.dispose()
 
 
+class CapturingEmailSender:
+    def __init__(self) -> None:
+        self.sent: list[Email] = []
+
+    async def send(self, email: Email) -> None:
+        self.sent.append(email)
+
+    def token_from_last(self, to: str) -> str:
+        email = next(e for e in reversed(self.sent) if e.to == to)
+        match = re.search(r"token=([A-Za-z0-9_-]+)", email.body)
+        assert match, email.body
+        return match.group(1)
+
+
+@pytest.fixture(autouse=True)
+def outbox() -> Iterator[CapturingEmailSender]:
+    sender = CapturingEmailSender()
+    app.dependency_overrides[get_email_sender] = lambda: sender
+    yield sender
+    app.dependency_overrides.pop(get_email_sender, None)
+
+
+@pytest.fixture(autouse=True)
+def no_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Most tests make many requests from one client; tests of the limits use `rate_limits`."""
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
+
+
+@pytest.fixture
+def rate_limits(no_rate_limits: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", True)
+
+
 @pytest.fixture(autouse=True)
 async def clean_tables(database: None) -> AsyncIterator[None]:
+    await limiter.reset()
     yield
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     async with engine.begin() as conn:
@@ -102,3 +142,105 @@ async def auth_headers(client: AsyncClient, email: str) -> dict[str, str]:
     )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+GIG_PAYLOAD: dict[str, Any] = {
+    "title": "Logo design for your small business",
+    "description": "A clean, modern logo with three concepts and full source files. " * 2,
+    "short_description": "Modern logos",
+    "delivery_time_days": 5,
+    "tags": ["logo", "branding"],
+    "requirements": "Your company name and colours",
+    "faq": [{"question": "Do I get source files?", "answer": "Yes, AI and SVG."}],
+    "images": ["https://cdn.example.com/a.png", "https://cdn.example.com/b.png"],
+    "packages": [
+        {
+            "type": "basic",
+            "title": "Basic",
+            "description": "One concept",
+            "price": 1500000,
+            "delivery_time_days": 3,
+            "revisions": 1,
+        },
+        {
+            "type": "premium",
+            "title": "Premium",
+            "description": "Three concepts",
+            "price": 4500000,
+            "delivery_time_days": 7,
+            "revisions": 3,
+        },
+    ],
+}
+
+
+@dataclass
+class Market:
+    """Users, a category and one published gig, plus their auth headers."""
+
+    admin: User
+    seller: User
+    buyer: User
+    other: User
+    h: dict[str, dict[str, str]]
+    category: dict[str, Any]
+    gig: dict[str, Any]
+
+    @property
+    def package_id(self) -> int:
+        return int(self.gig["packages"][0]["id"])
+
+
+@pytest.fixture
+async def market(client: AsyncClient, db: AsyncSession) -> Market:
+    api = settings.API_V1_STR
+    admin = await create_user(db, "admin@example.com", role=UserRole.ADMIN)
+    seller = await create_user(db, "seller@example.com", role=UserRole.SELLER, full_name="Dana")
+    buyer = await create_user(db, "buyer@example.com", full_name="Arman")
+    other = await create_user(db, "other@example.com", role=UserRole.SELLER, full_name="Other")
+    h = {
+        "anon": {},
+        "admin": await auth_headers(client, "admin@example.com"),
+        "seller": await auth_headers(client, "seller@example.com"),
+        "buyer": await auth_headers(client, "buyer@example.com"),
+        "other": await auth_headers(client, "other@example.com"),
+    }
+    category = await client.post(
+        f"{api}/categories", json={"name": "Design", "slug": "design"}, headers=h["admin"]
+    )
+    assert category.status_code == 201, category.text
+    gig = await client.post(
+        f"{api}/gigs", json={**GIG_PAYLOAD, "category_id": category.json()["id"]}, headers=h["seller"]
+    )
+    assert gig.status_code == 201, gig.text
+    gig_id = gig.json()["id"]
+    submitted = await client.patch(
+        f"{api}/gigs/{gig_id}/status", json={"status": "pending_review"}, headers=h["seller"]
+    )
+    assert submitted.status_code == 200, submitted.text
+    approved = await client.post(f"{api}/admin/gigs/{gig_id}/approve", headers=h["admin"])
+    assert approved.status_code == 200, approved.text
+    return Market(admin, seller, buyer, other, h, category.json(), approved.json())
+
+
+async def place_order(client: AsyncClient, market: Market, status: str | None = "active") -> dict[str, Any]:
+    """Order the basic package as the buyer; optionally force a status (payment arrives in Phase 3)."""
+    response = await client.post(
+        f"{settings.API_V1_STR}/orders",
+        json={"gig_id": market.gig["id"], "package_id": market.package_id},
+        headers=market.h["buyer"],
+    )
+    assert response.status_code == 201, response.text
+    order: dict[str, Any] = response.json()
+    if status is not None and status != "pending":
+        await set_order_status(order["id"], status)
+        order["status"] = status
+    return order
+
+
+async def set_order_status(order_id: int, status: str, **values: Any) -> None:
+    async with async_session_maker() as session:
+        await session.execute(
+            update(Order).where(Order.id == order_id).values(status=OrderStatus(status), **values)
+        )
+        await session.commit()

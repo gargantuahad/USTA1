@@ -1,6 +1,17 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, categories, gigs, messages, orders, reviews, users
+from app.api.v1.endpoints import (
+    admin,
+    auth,
+    categories,
+    favorites,
+    gigs,
+    messages,
+    notifications,
+    orders,
+    reviews,
+    users,
+)
 
 api_router = APIRouter()
 
@@ -11,3 +22,6 @@ api_router.include_router(gigs.router, prefix="/gigs", tags=["gigs"])
 api_router.include_router(orders.router, prefix="/orders", tags=["orders"])
 api_router.include_router(reviews.router, prefix="/reviews", tags=["reviews"])
 api_router.include_router(messages.router, prefix="/messages", tags=["messages"])
+api_router.include_router(notifications.router, prefix="/notifications", tags=["notifications"])
+api_router.include_router(favorites.router, prefix="/favorites", tags=["favorites"])
+api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
