@@ -2,9 +2,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application import ledger
 from app.cli import create_admin
 from app.core.config import settings
-from app.domain.marketplace import Transaction
+from app.domain.payments import Refund
 from app.domain.user import User, UserRole
 from tests.conftest import GIG_PAYLOAD, Market, auth_headers, place_order
 
@@ -110,13 +111,12 @@ async def test_dispute_resolution(client: AsyncClient, market: Market, db: Async
     assert (order["platform_fee"], order["seller_amount"]) == (100000, 900000)
     assert partial.json()["refund_amount"] == 500000
 
-    rows = (await db.execute(select(Transaction.type, Transaction.amount).order_by(Transaction.id))).all()
-    assert [tuple(r) for r in rows] == [
-        ("refund", 1500000),
-        ("release", 1350000),
-        ("refund", 500000),
-        ("release", 900000),
-    ]
+    refunds = (await db.execute(select(Refund.amount).order_by(Refund.id))).scalars().all()
+    assert refunds == [1500000, 500000]
+    # Seller earned 1,350,000 on the released order and 900,000 on the partial one.
+    assert await ledger.balance(db, ledger.seller_payable(market.seller.id)) == -(1350000 + 900000)
+    assert await ledger.balance(db, ledger.REVENUE) == -(150000 + 100000)
+    assert (await ledger.reconcile(db)).ok
     open_left = await client.get(f"{API}/admin/disputes", headers=market.h["admin"])
     assert open_left.json()["total"] == 0
 

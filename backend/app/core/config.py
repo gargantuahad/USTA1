@@ -99,6 +99,17 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_BACKEND: Literal["memory", "redis"] = "memory"
 
+    # Payments. "fake" is a built-in stand-in for development and tests: it signs webhooks like
+    # a real provider but moves no money. Production refuses to start with it.
+    PAYMENT_PROVIDER: Literal["fake"] = "fake"
+    # Shared secret for verifying provider webhooks. Required outside local/test.
+    PAYMENT_WEBHOOK_SECRET: str = ""
+    PAYMENT_PENDING_EXPIRE_HOURS: int = 24
+    # Smallest payout worth sending (smallest currency unit). Smaller balances wait.
+    PAYOUT_MIN_AMOUNT: int = 100_000
+    # Provider calls (refunds, payouts) are retried this many times before a person is needed.
+    PAYMENT_MAX_ATTEMPTS: int = 5
+
     # Escrow and fees
     PLATFORM_FEE_PERCENT: int = 10
     ESCROW_HOLD_DAYS: int = 14
@@ -121,6 +132,8 @@ class Settings(BaseSettings):
         if not self.is_deployed:
             if not self.SECRET_KEY:
                 self.SECRET_KEY = secrets.token_urlsafe(32)
+            if not self.PAYMENT_WEBHOOK_SECRET:
+                self.PAYMENT_WEBHOOK_SECRET = secrets.token_urlsafe(32)
             return self
         problems = []
         if len(self.SECRET_KEY) < 32:
@@ -133,6 +146,10 @@ class Settings(BaseSettings):
             problems.append("RATE_LIMIT_BACKEND must be 'redis'")
         if not self.SMTP_HOST:
             problems.append("SMTP_HOST must be set so verification emails are sent")
+        if len(self.PAYMENT_WEBHOOK_SECRET) < 32:
+            problems.append("PAYMENT_WEBHOOK_SECRET must be set to at least 32 characters")
+        if self.ENVIRONMENT == "production" and self.PAYMENT_PROVIDER == "fake":
+            problems.append("PAYMENT_PROVIDER cannot be 'fake' in production")
         if problems:
             raise ValueError(f"Unsafe {self.ENVIRONMENT} settings: " + "; ".join(problems))
         return self

@@ -7,13 +7,13 @@ It touches every router, so a relationship that is used without being loaded
 from typing import Any
 
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.domain.marketplace import Notification, Order, OrderStatus
+from app.domain.marketplace import Notification
 from app.domain.user import UserRole
-from tests.conftest import auth_headers, create_user
+from tests.conftest import auth_headers, create_user, payment_id
 
 API = settings.API_V1_STR
 
@@ -198,7 +198,8 @@ async def test_order_lifecycle_review_and_messages(client: AsyncClient, db: Asyn
     )
     assert created.status_code == 201, created.text
     order = created.json()
-    assert order["status"] == "pending"
+    assert order["status"] == "pending_payment"
+    assert order["escrow_status"] == "none"
     assert order["platform_fee"] == 150000
     assert order["seller_amount"] == 1350000
     assert order["seller"]["full_name"] == "Dana"
@@ -219,9 +220,14 @@ async def test_order_lifecycle_review_and_messages(client: AsyncClient, db: Asyn
     sh = await auth_headers(client, "stranger@example.com")
     assert (await client.get(f"{API}/orders/{order['id']}", headers=sh)).status_code == 403
 
-    # Payment confirmation arrives in Phase 3; activate the order directly.
-    await db.execute(update(Order).where(Order.id == order["id"]).values(status=OrderStatus.ACTIVE))
-    await db.commit()
+    checkout = await client.post(f"{API}/orders/{order['id']}/checkout", headers=h["buyer"])
+    assert checkout.status_code == 200, checkout.text
+    paid = await client.post(
+        f"{API}/payments/fake/{payment_id(checkout.json())}",
+        json={"outcome": "succeeded"},
+        headers=h["buyer"],
+    )
+    assert paid.json()["result"] == "order paid"
 
     delivered = await client.post(
         f"{API}/orders/{order['id']}/deliver",

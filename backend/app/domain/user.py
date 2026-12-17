@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import BaseModel
 
 if TYPE_CHECKING:
-    from app.domain.marketplace import Favorite, Gig, Message, Notification, Order, Review, Transaction
+    from app.domain.marketplace import Favorite, Gig, Message, Notification, Order, Review
 
 
 class UserRole(enum.StrEnum):
@@ -69,9 +69,6 @@ class User(BaseModel):
         back_populates="user", cascade="all, delete-orphan", lazy="raise"
     )
     notifications: Mapped[list[Notification]] = relationship(
-        back_populates="user", cascade="all, delete-orphan", lazy="raise"
-    )
-    transactions: Mapped[list[Transaction]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="raise"
     )
 

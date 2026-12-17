@@ -9,11 +9,13 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import AdminUser, DbSession
 from app.api.v1.endpoints.gigs import load_gig_detail
 from app.api.v1.serializers import gig_list_item, gig_list_options
+from app.application import ledger
 from app.application import orders as order_service
 from app.application.auth_tokens import revoke_all_refresh_tokens
 from app.application.notifications import notify
 from app.application.orders import OrderError, order_load_options
 from app.domain.marketplace import Dispute, Gig, GigStatus
+from app.domain.payments import Refund, RefundStatus
 from app.domain.user import Profile, User, UserRole, UserStatus
 from app.schemas.admin import (
     AdminUserPage,
@@ -26,6 +28,7 @@ from app.schemas.admin import (
     UserFilters,
 )
 from app.schemas.gig import GigListPage, GigRejection, GigResponse
+from app.schemas.payment import ReconciliationResponse, RefundFilters, RefundPage, RefundResponse
 from app.schemas.user import UserWithProfile
 
 router = APIRouter()
@@ -237,3 +240,42 @@ async def reactivate_user(user_id: int, _: AdminUser, db: DbSession) -> User:
     user.status = UserStatus.ACTIVE if user.is_verified else UserStatus.PENDING_VERIFICATION
     await db.commit()
     return await _load_user(db, user.id)
+
+
+# --- Finance -----------------------------------------------------------------------------
+
+
+@router.get("/finance/reconcile", response_model=ReconciliationResponse)
+async def reconcile_books(_: AdminUser, db: DbSession) -> ReconciliationResponse:
+    """Check the ledger against orders, refunds and payouts. The worker also runs this daily."""
+    report = await ledger.reconcile(db)
+    return ReconciliationResponse(ok=report.ok, problems=report.problems, balances=report.balances)
+
+
+@router.get("/finance/refunds", response_model=RefundPage)
+async def list_refunds(_: AdminUser, db: DbSession, filters: Annotated[RefundFilters, Query()]) -> RefundPage:
+    query = select(Refund)
+    if filters.status is not None:
+        query = query.where(Refund.status == filters.status)
+    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
+    result = await db.execute(
+        query.order_by(Refund.created_at.desc(), Refund.id.desc()).offset(filters.offset).limit(filters.limit)
+    )
+    return RefundPage.build(
+        [RefundResponse.model_validate(r) for r in result.scalars().all()], total, filters
+    )
+
+
+@router.post("/finance/refunds/{refund_id}/retry", response_model=RefundResponse)
+async def retry_refund(refund_id: int, _: AdminUser, db: DbSession) -> Refund:
+    """Put a refund that ran out of attempts back in the worker's queue."""
+    refund = await db.get(Refund, refund_id, with_for_update=True)
+    if refund is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Refund not found")
+    if refund.status != RefundStatus.FAILED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Refund is {refund.status}")
+    refund.status = RefundStatus.PENDING
+    refund.attempts = 0
+    await db.commit()
+    await db.refresh(refund)
+    return refund

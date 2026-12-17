@@ -4,16 +4,19 @@ Every state change goes through `apply()`, which checks the transition table bel
 must hold a row lock on the order (`lock_order`), so two concurrent requests (say, approve and
 cancel) cannot both act on the same starting state.
 
-Money here is still bookkeeping only: Phase 3 connects a payment provider and a ledger.
+Money moves through the ledger (app/application/ledger.py). Refunds are recorded here and
+sent to the payment provider by the worker (app/worker.py).
 """
 
 import enum
+from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
+from app.application import ledger
 from app.application.notifications import notify
 from app.core.config import settings
 from app.domain.marketplace import (
@@ -25,8 +28,8 @@ from app.domain.marketplace import (
     Message,
     Order,
     OrderStatus,
-    Transaction,
 )
+from app.domain.payments import Payment, PaymentStatus, Refund
 from app.domain.user import User, UserRole
 from app.utils.time import utcnow
 
@@ -55,16 +58,18 @@ IN_PROGRESS = frozenset({S.ACTIVE, S.DELIVERED, S.REVISION})
 # (action, actor) -> (allowed starting states, resulting state).
 # RESOLVE_DISPUTE's result depends on the outcome, so its target is None here.
 TRANSITIONS: dict[tuple[Action, Actor], tuple[frozenset[OrderStatus], OrderStatus | None]] = {
-    (Action.CONFIRM_PAYMENT, Actor.SYSTEM): (frozenset({S.PENDING}), S.ACTIVE),
+    (Action.CONFIRM_PAYMENT, Actor.SYSTEM): (frozenset({S.PENDING_PAYMENT}), S.ACTIVE),
     (Action.DELIVER, Actor.SELLER): (frozenset({S.ACTIVE, S.REVISION}), S.DELIVERED),
     (Action.REQUEST_REVISION, Actor.BUYER): (frozenset({S.DELIVERED}), S.REVISION),
     (Action.APPROVE, Actor.BUYER): (frozenset({S.DELIVERED}), S.COMPLETED),
     (Action.AUTO_COMPLETE, Actor.SYSTEM): (frozenset({S.DELIVERED}), S.COMPLETED),
     # The buyer may cancel before payment, or once the seller has missed the deadline.
-    (Action.CANCEL, Actor.BUYER): (frozenset({S.PENDING, S.ACTIVE}), S.CANCELLED),
+    (Action.CANCEL, Actor.BUYER): (frozenset({S.PENDING_PAYMENT, S.ACTIVE}), S.CANCELLED),
     # The seller may decline the order any time before delivering.
-    (Action.CANCEL, Actor.SELLER): (frozenset({S.PENDING, S.ACTIVE}), S.CANCELLED),
-    (Action.CANCEL, Actor.ADMIN): (frozenset({S.PENDING}) | IN_PROGRESS, S.CANCELLED),
+    (Action.CANCEL, Actor.SELLER): (frozenset({S.PENDING_PAYMENT, S.ACTIVE}), S.CANCELLED),
+    (Action.CANCEL, Actor.ADMIN): (frozenset({S.PENDING_PAYMENT}) | IN_PROGRESS, S.CANCELLED),
+    # Unpaid orders expire.
+    (Action.CANCEL, Actor.SYSTEM): (frozenset({S.PENDING_PAYMENT}), S.CANCELLED),
     # Once work is delivered, neither side can walk away alone: they open a dispute instead.
     (Action.DISPUTE, Actor.BUYER): (IN_PROGRESS, S.DISPUTED),
     (Action.DISPUTE, Actor.SELLER): (IN_PROGRESS, S.DISPUTED),
@@ -149,36 +154,36 @@ def _notify_order(db: AsyncSession, order: Order, user_id: int, type: str, title
     )
 
 
-def _record(
-    db: AsyncSession, order: Order, *, user_id: int, amount: int, kind: str, status: EscrowStatus
-) -> None:
-    db.add(
-        Transaction(
-            order_id=order.id,
-            user_id=user_id,
-            amount=amount,
-            currency=order.currency,
-            status=status,
-            type=kind,
-            description=f"{kind.capitalize()} for order #{order.id}",
-            processed_at=utcnow(),
-        )
-    )
-
-
-def _complete(db: AsyncSession, order: Order) -> None:
+async def _complete(db: AsyncSession, order: Order) -> None:
     order.completed_at = utcnow()
     order.escrow_status = EscrowStatus.RELEASED
-    _record(
-        db,
-        order,
-        user_id=order.seller_id,
-        amount=order.seller_amount,
-        kind="release",
-        status=EscrowStatus.RELEASED,
-    )
+    await ledger.order_released(db, order)
     if order.seller.profile is not None:
         order.seller.profile.completed_orders += 1
+
+
+async def _captured_payment(db: AsyncSession, order: Order) -> Payment:
+    result = await db.execute(
+        select(Payment).where(Payment.order_id == order.id, Payment.status == PaymentStatus.SUCCEEDED)
+    )
+    payment = result.scalars().first()
+    if payment is None:
+        raise OrderError("No captured payment to refund")
+    return payment
+
+
+async def _request_refund(db: AsyncSession, order: Order, amount: int, reason: str) -> Refund:
+    """Record a refund and move the money out of escrow. The worker sends it."""
+    refund = Refund(
+        order_id=order.id,
+        payment_id=(await _captured_payment(db, order)).id,
+        amount=amount,
+        currency=order.currency,
+        reason=reason,
+    )
+    db.add(refund)
+    await ledger.order_refunded(db, order, amount)
+    return refund
 
 
 # --- Actions -------------------------------------------------------------------------------
@@ -233,9 +238,27 @@ def request_revision(
     )
 
 
-def approve(db: AsyncSession, order: Order, user: User) -> None:
+async def confirm_payment(db: AsyncSession, order: Order, payment: Payment) -> None:
+    """A verified provider event says the buyer paid. The delivery clock starts now."""
+    apply(order, Action.CONFIRM_PAYMENT, Actor.SYSTEM)
+    now = utcnow()
+    order.paid_at = now
+    order.escrow_status = EscrowStatus.HELD
+    order.delivery_deadline = now + timedelta(days=order.package.delivery_time_days)
+    await ledger.payment_captured(db, order, payment.amount)
+    _notify_order(
+        db,
+        order,
+        order.seller_id,
+        "order_paid",
+        "Order Paid",
+        f"The buyer paid for '{order.gig.title}'. You can start working.",
+    )
+
+
+async def approve(db: AsyncSession, order: Order, user: User) -> None:
     apply(order, Action.APPROVE, actor_for(order, user))
-    _complete(db, order)
+    await _complete(db, order)
     _notify_order(
         db,
         order,
@@ -246,28 +269,52 @@ def approve(db: AsyncSession, order: Order, user: User) -> None:
     )
 
 
-def cancel(db: AsyncSession, order: Order, user: User, reason: str) -> None:
+async def auto_complete(db: AsyncSession, order: Order) -> None:
+    """The buyer did not respond within AUTO_RELEASE_DAYS of delivery."""
+    apply(order, Action.AUTO_COMPLETE, Actor.SYSTEM)
+    await _complete(db, order)
+    for party in (order.buyer_id, order.seller_id):
+        _notify_order(
+            db,
+            order,
+            party,
+            "order_auto_completed",
+            "Order Completed Automatically",
+            f"Order #{order.id} was completed {settings.AUTO_RELEASE_DAYS} days after delivery.",
+        )
+
+
+async def expire(db: AsyncSession, order: Order) -> None:
+    """Cancel an order nobody paid for."""
+    apply(order, Action.CANCEL, Actor.SYSTEM)
+    order.cancelled_at = utcnow()
+    order.cancellation_reason = "Not paid in time"
+    await _cancel_pending_payments(db, order)
+
+
+async def _cancel_pending_payments(db: AsyncSession, order: Order) -> None:
+    await db.execute(
+        update(Payment)
+        .where(Payment.order_id == order.id, Payment.status == PaymentStatus.PENDING)
+        .values(status=PaymentStatus.CANCELLED)
+    )
+
+
+async def cancel(db: AsyncSession, order: Order, user: User, reason: str) -> None:
     actor = actor_for(order, user)
     if actor == Actor.BUYER and order.status == S.ACTIVE:
         deadline = order.delivery_deadline
         if deadline is None or deadline > utcnow():
             raise OrderError("A paid order can be cancelled by the buyer only after the delivery deadline")
-    was_paid = order.status != S.PENDING
+    was_paid = order.escrow_status == EscrowStatus.HELD
     apply(order, Action.CANCEL, actor)
     order.cancelled_at = utcnow()
     order.cancellation_reason = reason
-    if order.escrow_status == EscrowStatus.HELD:
+    if was_paid:
         order.escrow_status = EscrowStatus.REFUNDED
-        # Before payment nothing was taken, so there is nothing to record.
-        if was_paid:
-            _record(
-                db,
-                order,
-                user_id=order.buyer_id,
-                amount=order.amount,
-                kind="refund",
-                status=EscrowStatus.REFUNDED,
-            )
+        await _request_refund(db, order, order.amount, f"Order cancelled: {reason}")
+    else:
+        await _cancel_pending_payments(db, order)
     for party in {order.buyer_id, order.seller_id} - {user.id}:
         _notify_order(
             db,
@@ -324,18 +371,11 @@ async def resolve_dispute(
         order.cancelled_at = now
         order.cancellation_reason = f"Dispute resolved: {resolution}"
         order.escrow_status = EscrowStatus.REFUNDED
-        _record(
-            db,
-            order,
-            user_id=order.buyer_id,
-            amount=order.amount,
-            kind="refund",
-            status=EscrowStatus.REFUNDED,
-        )
         refund_amount = order.amount
+        await _request_refund(db, order, refund_amount, f"Dispute #{dispute.id}: {resolution}")
     elif outcome == DisputeOutcome.RELEASE:
         apply(order, Action.RESOLVE_DISPUTE, Actor.ADMIN, target=S.COMPLETED)
-        _complete(db, order)
+        await _complete(db, order)
         refund_amount = 0
     else:
         if refund_amount is None or not 0 < refund_amount < order.amount:
@@ -346,22 +386,7 @@ async def resolve_dispute(
         order.seller_amount = kept - order.platform_fee
         order.completed_at = now
         order.escrow_status = EscrowStatus.PARTIAL_REFUND
-        _record(
-            db,
-            order,
-            user_id=order.buyer_id,
-            amount=refund_amount,
-            kind="refund",
-            status=EscrowStatus.PARTIAL_REFUND,
-        )
-        _record(
-            db,
-            order,
-            user_id=order.seller_id,
-            amount=order.seller_amount,
-            kind="release",
-            status=EscrowStatus.RELEASED,
-        )
+        await _request_refund(db, order, refund_amount, f"Dispute #{dispute.id}: {resolution}")
         if order.seller.profile is not None:
             order.seller.profile.completed_orders += 1
 

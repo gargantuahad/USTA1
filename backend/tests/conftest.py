@@ -223,8 +223,30 @@ async def market(client: AsyncClient, db: AsyncSession) -> Market:
     return Market(admin, seller, buyer, other, h, category.json(), approved.json())
 
 
+async def pay(
+    client: AsyncClient, market: Market, order_id: int, outcome: str = "succeeded"
+) -> dict[str, Any]:
+    """Checkout, then confirm through the fake provider's signed webhook."""
+    api = settings.API_V1_STR
+    checkout = await client.post(f"{api}/orders/{order_id}/checkout", headers=market.h["buyer"])
+    assert checkout.status_code == 200, checkout.text
+    payment: dict[str, Any] = checkout.json()
+    paid = await client.post(
+        f"{api}/payments/fake/{payment_id(payment)}", json={"outcome": outcome}, headers=market.h["buyer"]
+    )
+    assert paid.status_code == 200, paid.text
+    return payment
+
+
+def payment_id(checkout: dict[str, Any]) -> str:
+    """The provider's payment id, from the checkout URL the fake provider builds."""
+    url = str(checkout["checkout_url"])
+    return url.split("payment=")[1].split("&")[0]
+
+
 async def place_order(client: AsyncClient, market: Market, status: str | None = "active") -> dict[str, Any]:
-    """Order the basic package as the buyer; optionally force a status (payment arrives in Phase 3)."""
+    """Order the basic package as the buyer. Unless status is None or "pending_payment", pay for
+    it through the fake provider, then force any later status directly."""
     response = await client.post(
         f"{settings.API_V1_STR}/orders",
         json={"gig_id": market.gig["id"], "package_id": market.package_id},
@@ -232,9 +254,12 @@ async def place_order(client: AsyncClient, market: Market, status: str | None = 
     )
     assert response.status_code == 201, response.text
     order: dict[str, Any] = response.json()
-    if status is not None and status != "pending":
+    if status in (None, "pending_payment"):
+        return order
+    await pay(client, market, order["id"])
+    if status != "active":
         await set_order_status(order["id"], status)
-        order["status"] = status
+    order["status"] = status
     return order
 
 
