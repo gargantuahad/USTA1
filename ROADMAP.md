@@ -8,15 +8,15 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 
 | Area | State | Verdict |
 |---|---|---|
-| Backend boots | ❌ Fails on import: 4 syntax errors, broken schema imports (the empty model files were restored in Phase 0) | **Blocker** |
+| Backend boots | ✅ Boots; 14 API tests pass; ruff and mypy (strict) are clean (Phase 1) | Done |
 | Data model and migration | 🟡 One good initial migration, but the code has drifted away from it | Needs reconciliation |
-| Auth | ❌ Password hashing crashes, JWT decode always fails, anyone can register as admin | **Blocker** |
+| Auth | 🟡 Works (argon2, PyJWT); admin self-registration closed. No email verification, rate limiting or token revocation yet | Phase 2 |
 | Order and escrow logic | ❌ No real payments. Order status can be set to anything via PATCH. No locking | **Blocker** |
 | Frontend | ⚪ Starter page only. UI kit installed. 0 product screens | Not started |
-| Tests / CI / deploy | ⚪ None | Not started |
+| Tests / CI / deploy | 🟡 14 backend tests and GitHub Actions CI (Phase 1); no deploy yet | In progress |
 | Dependencies | 🟡 Backend has no manifest. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
 
-**Recommended order:** ~~recover the lost files~~ (done) → make the API boot → fix security and the order state machine → integrate payments → build the frontend MVP → set up infrastructure → private beta.
+**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → fix security and the order state machine → integrate payments → build the frontend MVP → set up infrastructure → private beta.
 
 **Rough effort:** about **3 to 5 months for one full-time developer** (details in each phase). The frontend and payments are the two largest pieces.
 
@@ -43,34 +43,34 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 | # | Finding | Where |
 |---|---|---|
 | B1 | ✅ *Fixed in Phase 0 (files restored).* ORM model files are empty, so `from app.domain.user import User` fails and `main.py` cannot import. | `backend/app/domain/*.py` |
-| B2 | Endpoints import `app.domain.gig`, a module that has never existed. They also use `GigImage`, `GigFAQ` and `GigRequirement` models, which have no tables in the migration. Field names differ too: the code uses `view_count` and `package_type`, the schema has `views_count` and `type`. | [gigs.py:9](backend/app/api/v1/endpoints/gigs.py#L9), [orders.py:10](backend/app/api/v1/endpoints/orders.py#L10) |
-| B3 | `SyntaxError: parameter without a default follows parameter with a default` (the `db` dependency comes after `Query` defaults). | [categories.py:32](backend/app/api/v1/endpoints/categories.py#L32), [gigs.py:37](backend/app/api/v1/endpoints/gigs.py#L37), [reviews.py:108](backend/app/api/v1/endpoints/reviews.py#L108), [users.py:135](backend/app/api/v1/endpoints/users.py#L135) |
-| B4 | Pydantic forward references are never imported, so `model_rebuild()` raises at import time. | [schemas/order.py](backend/app/schemas/order.py) (`GigListItem`, `GigPackageResponse`, `UserResponse`), [schemas/marketplace.py](backend/app/schemas/marketplace.py) (`UserResponse`) |
-| B5 | Two competing schema modules (`schemas/gig.py` and `schemas/marketplace.py`) define the same classes with different fields. The enums are defined 3 to 4 times. | `backend/app/schemas/` |
-| B6 | Missing names cause runtime `NameError`s: `Profile` ([auth.py:116](backend/app/api/v1/endpoints/auth.py#L116)), `Notification` ([reviews.py:86](backend/app/api/v1/endpoints/reviews.py#L86), [messages.py:51](backend/app/api/v1/endpoints/messages.py#L51)), `datetime` ([reviews.py:299](backend/app/api/v1/endpoints/reviews.py#L299)), `Optional` ([gigs.py:36](backend/app/api/v1/endpoints/gigs.py#L36)). | |
-| B7 | **Password hashing crashes**: passlib 1.7.4 with bcrypt 5.0.0 raises `ValueError: password cannot be longer than 72 bytes` on the first hash, so every register and login fails. | [auth.py:20](backend/app/api/v1/endpoints/auth.py#L20) |
-| B8 | **Every authenticated request returns 401**: `sub` is encoded as an int, and python-jose rejects it on decode with `Subject must be a string`. A missing token raises `AttributeError`, which becomes a 500. | [auth.py:61-62](backend/app/api/v1/endpoints/auth.py#L61) |
-| B9 | Async lazy-loading: relationships such as `order.gig`, `current_user.profile` and `gig.packages` are accessed without being eagerly loaded. With async SQLAlchemy this raises `MissingGreenlet`. | [orders.py:280,338,390,447](backend/app/api/v1/endpoints/orders.py#L280), [messages.py:55](backend/app/api/v1/endpoints/messages.py#L55), [users.py:169-192](backend/app/api/v1/endpoints/users.py#L169) |
+| B2 | ✅ *Fixed in Phase 1.* Endpoints import `app.domain.gig`, a module that has never existed. They also use `GigImage`, `GigFAQ` and `GigRequirement` models, which have no tables in the migration. Field names differ too: the code uses `view_count` and `package_type`, the schema has `views_count` and `type`. | [gigs.py:9](backend/app/api/v1/endpoints/gigs.py#L9), [orders.py:10](backend/app/api/v1/endpoints/orders.py#L10) |
+| B3 | ✅ *Fixed in Phase 1.* `SyntaxError: parameter without a default follows parameter with a default` (the `db` dependency comes after `Query` defaults). | [categories.py:32](backend/app/api/v1/endpoints/categories.py#L32), [gigs.py:37](backend/app/api/v1/endpoints/gigs.py#L37), [reviews.py:108](backend/app/api/v1/endpoints/reviews.py#L108), [users.py:135](backend/app/api/v1/endpoints/users.py#L135) |
+| B4 | ✅ *Fixed in Phase 1.* Pydantic forward references are never imported, so `model_rebuild()` raises at import time. | [schemas/order.py](backend/app/schemas/order.py) (`GigListItem`, `GigPackageResponse`, `UserResponse`), [schemas/marketplace.py](backend/app/schemas/marketplace.py) (`UserResponse`) |
+| B5 | ✅ *Fixed in Phase 1.* Two competing schema modules (`schemas/gig.py` and `schemas/marketplace.py`) define the same classes with different fields. The enums are defined 3 to 4 times. | `backend/app/schemas/` |
+| B6 | ✅ *Fixed in Phase 1.* Missing names cause runtime `NameError`s: `Profile` ([auth.py:116](backend/app/api/v1/endpoints/auth.py#L116)), `Notification` ([reviews.py:86](backend/app/api/v1/endpoints/reviews.py#L86), [messages.py:51](backend/app/api/v1/endpoints/messages.py#L51)), `datetime` ([reviews.py:299](backend/app/api/v1/endpoints/reviews.py#L299)), `Optional` ([gigs.py:36](backend/app/api/v1/endpoints/gigs.py#L36)). | |
+| B7 | ✅ *Fixed in Phase 1.* **Password hashing crashes**: passlib 1.7.4 with bcrypt 5.0.0 raises `ValueError: password cannot be longer than 72 bytes` on the first hash, so every register and login fails. | [auth.py:20](backend/app/api/v1/endpoints/auth.py#L20) |
+| B8 | ✅ *Fixed in Phase 1.* **Every authenticated request returns 401**: `sub` is encoded as an int, and python-jose rejects it on decode with `Subject must be a string`. A missing token raises `AttributeError`, which becomes a 500. | [auth.py:61-62](backend/app/api/v1/endpoints/auth.py#L61) |
+| B9 | ✅ *Fixed in Phase 1.* Async lazy-loading: relationships such as `order.gig`, `current_user.profile` and `gig.packages` are accessed without being eagerly loaded. With async SQLAlchemy this raises `MissingGreenlet`. | [orders.py:280,338,390,447](backend/app/api/v1/endpoints/orders.py#L280), [messages.py:55](backend/app/api/v1/endpoints/messages.py#L55), [users.py:169-192](backend/app/api/v1/endpoints/users.py#L169) |
 | B10 | ✅ *Manifest added in Phase 0 (`backend/requirements.txt`).* There is no dependency manifest (no `requirements.txt` or `pyproject.toml`); dependencies exist only inside `venv/`. The venv uses Python 3.12, while `ARCHITECTURE.md` says 3.13. | `backend/` |
-| B11 | *Alembic config restored in Phase 0; `create_all` still to remove.* Alembic config was empty, yet `init_db()` runs `create_all` on every startup. Two sources of truth for the schema will drift. | [session.py:28](backend/app/db/session.py#L28), [main.py:12](backend/main.py#L12) |
-| B12 | CORS origins are parsed as `AnyHttpUrl`, which adds a trailing slash (`http://localhost:3000/`). Browsers send the origin without it, so every cross-origin request from the frontend would be rejected. Fix with `str(origin).rstrip("/")`. | [main.py:30](backend/main.py#L30) |
+| B11 | ✅ *Alembic restored in Phase 0; `create_all` removed in Phase 1.* Alembic config was empty, yet `init_db()` runs `create_all` on every startup. Two sources of truth for the schema will drift. | [session.py:28](backend/app/db/session.py#L28), [main.py:12](backend/main.py#L12) |
+| B12 | ✅ *Fixed in Phase 1.* CORS origins are parsed as `AnyHttpUrl`, which adds a trailing slash (`http://localhost:3000/`). Browsers send the origin without it, so every cross-origin request from the frontend would be rejected. Fix with `str(origin).rstrip("/")`. | [main.py:30](backend/main.py#L30) |
 
 ### 1.2 Security
 
 | # | Sev | Finding | Where |
 |---|---|---|---|
-| S1 | 🔴 | **Anyone can register as admin**: `RegisterRequest.role` accepts `"admin"`, and the value is stored as-is. | [schemas/user.py:110](backend/app/schemas/user.py#L110), [auth.py:109](backend/app/api/v1/endpoints/auth.py#L109) |
+| S1 | ✅ *Fixed in Phase 1.* 🔴 | **Anyone can register as admin**: `RegisterRequest.role` accepts `"admin"`, and the value is stored as-is. | [schemas/user.py:110](backend/app/schemas/user.py#L110), [auth.py:109](backend/app/api/v1/endpoints/auth.py#L109) |
 | S2 | 🔴 | **The order state machine can be bypassed**: `PATCH /orders/{id}` lets the buyer *or* the seller set `status` to any value. Combined with S3, a buyer can mark a delivered order as cancelled and trigger a refund. | [schemas/order.py:35](backend/app/schemas/order.py#L35), [orders.py:234-236](backend/app/api/v1/endpoints/orders.py#L234) |
 | S3 | 🔴 | Orders can be cancelled in any state except completed or cancelled, including **delivered** and **disputed**. Either party can cancel unilaterally and skip the dispute process. | [orders.py:418](backend/app/api/v1/endpoints/orders.py#L418) |
 | S4 | 🔴 | Gig moderation can be bypassed: sellers can set their own gig to `ACTIVE` via `PATCH /gigs/{id}/status` or `GigUpdate.status`, which skips `PENDING_REVIEW`. | [gigs.py:364](backend/app/api/v1/endpoints/gigs.py#L364), [schemas/marketplace.py:177](backend/app/schemas/marketplace.py#L177) |
-| S5 | 🔴 | **Refresh tokens work as access tokens**: `get_current_user` never checks `type`, so a 30-day refresh token is accepted as a bearer token. The access-token lifetime is 8 days. Tokens are not revoked on logout and refresh-token reuse is not detected. | [auth.py:60-65](backend/app/api/v1/endpoints/auth.py#L60), [config.py:25](backend/app/core/config.py#L25) |
+| S5 | ✅ *Token type is checked and the access-token lifetime defaults to 15 minutes in `.env.example` (Phase 1). Revocation and rotation are still Phase 2.* 🔴 | **Refresh tokens work as access tokens**: `get_current_user` never checks `type`, so a 30-day refresh token is accepted as a bearer token. The access-token lifetime is 8 days. Tokens are not revoked on logout and refresh-token reuse is not detected. | [auth.py:60-65](backend/app/api/v1/endpoints/auth.py#L60), [config.py:25](backend/app/core/config.py#L25) |
 | S6 | 🔴 | `SECRET_KEY` defaults to a random value per process, so tokens break on every restart and are inconsistent across workers. Database credentials default to `postgres/postgres`. Both should be required settings. | [config.py:24](backend/app/core/config.py#L24) |
-| S7 | 🟠 | PII exposure: `GET /users/{id}` is public and returns email, status and `last_login_at`. Order, message and gig responses embed `UserResponse`, which includes the email. Listings fall back to showing the **email** as the seller name. This enables user enumeration and lets people move deals off the platform. | [users.py:85](backend/app/api/v1/endpoints/users.py#L85), [gigs.py:258](backend/app/api/v1/endpoints/gigs.py#L258) |
+| S7 | 🟡 *Partly fixed in Phase 1: public endpoints and embedded users no longer include the email. Still to do in Phase 2: decide what `/users/{id}` should show.* 🟠 | PII exposure: `GET /users/{id}` is public and returns email, status and `last_login_at`. Order, message and gig responses embed `UserResponse`, which includes the email. Listings fall back to showing the **email** as the seller name. This enables user enumeration and lets people move deals off the platform. | [users.py:85](backend/app/api/v1/endpoints/users.py#L85), [gigs.py:258](backend/app/api/v1/endpoints/gigs.py#L258) |
 | S8 | 🟠 | No rate limiting or lockout on login, registration or messaging. The `RATE_LIMIT_*` settings exist but are not used. | `config.py` |
 | S9 | 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
-| S10 | 🟠 | Pagination has no upper bound (`limit=10_000_000` is accepted) on orders, messages and gig search. `MAX_LIMIT` is defined but never used. Request lists such as tags and FAQ are also unbounded. | [schemas/order.py:119](backend/app/schemas/order.py#L119), [schemas/message.py:49](backend/app/schemas/message.py#L49) |
+| S10 | ✅ *Fixed in Phase 1.* 🟠 | Pagination has no upper bound (`limit=10_000_000` is accepted) on orders, messages and gig search. `MAX_LIMIT` is defined but never used. Request lists such as tags and FAQ are also unbounded. | [schemas/order.py:119](backend/app/schemas/order.py#L119), [schemas/message.py:49](backend/app/schemas/message.py#L49) |
 | S11 | 🟠 | Frontend dependencies: `npm audit` reports 27 advisories (3 critical, 16 high). This includes **`next@16.2.11` itself** (RCE advisories in image optimization). Most of the rest come from the `shadcn` CLI being listed as a *runtime* dependency. | `frontend/package.json` |
-| S12 | 🟡 | The seller's reply to a review is sent as a query parameter, so it ends up in access logs. Review edits change `rating` without recomputing the aggregates. | [reviews.py:283](backend/app/api/v1/endpoints/reviews.py#L283) |
+| S12 | ✅ *Fixed in Phase 1.* 🟡 | The seller's reply to a review is sent as a query parameter, so it ends up in access logs. Review edits change `rating` without recomputing the aggregates. | [reviews.py:283](backend/app/api/v1/endpoints/reviews.py#L283) |
 | S13 | 🟡 | No security headers, no trusted-host check, and `/docs` plus OpenAPI are exposed publicly. | `main.py` |
 
 ### 1.3 Business logic: orders, money and reviews
@@ -80,24 +80,24 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 | M1 | **No payment provider.** "Escrow held" is only a database row; no money is ever captured, held or paid out. |
 | M2 | **Orders can never be delivered legitimately.** They start as `PENDING`, but delivery requires `ACTIVE`, and the only way to reach `ACTIVE` is the S2 hole. |
 | M3 | No row locking or idempotency: two concurrent `approve` calls each write a `release` transaction, and the same applies to `cancel`. |
-| M4 | Fee calculation uses float math (`int(price * 0.1)`) with a hard-coded 10% rate ([orders.py:51](backend/app/api/v1/endpoints/orders.py#L51)). Amounts are stored in minor units (good), but there is no `amount = fee + seller_amount` check constraint. |
+| M4 | ✅ *Integer math and a `PLATFORM_FEE_PERCENT` setting (Phase 1). The check constraint is still Phase 2.* Fee calculation uses float math (`int(price * 0.1)`) with a hard-coded 10% rate ([orders.py:51](backend/app/api/v1/endpoints/orders.py#L51)). Amounts are stored in minor units (good), but there is no `amount = fee + seller_amount` check constraint. |
 | M5 | No background worker: auto-release (`AUTO_RELEASE_DAYS`), late-delivery handling and `ESCROW_HOLD_DAYS` are configured but never used. |
-| M6 | Disputes can be opened but there is no admin endpoint to resolve them. The notification is created with `dispute.id = None` because it is built before the flush ([orders.py:505](backend/app/api/v1/endpoints/orders.py#L505)). |
+| M6 | 🟡 *The `dispute.id = None` notification bug is fixed (Phase 1); admin resolution is still Phase 2.* Disputes can be opened but there is no admin endpoint to resolve them. The notification is created with `dispute.id = None` because it is built before the flush ([orders.py:505](backend/app/api/v1/endpoints/orders.py#L505)). |
 | M7 | The `transactions` table is not a ledger: there is no double-entry bookkeeping, no balances, no payouts or withdrawals, and no reconciliation. |
-| M8 | The rating recalculation runs before the new review is flushed (`autoflush=False`), so **the new review is left out of the average** ([reviews.py:56-83](backend/app/api/v1/endpoints/reviews.py#L56)). |
+| M8 | ✅ *Fixed in Phase 1.* The rating recalculation runs before the new review is flushed (`autoflush=False`), so **the new review is left out of the average** ([reviews.py:56-83](backend/app/api/v1/endpoints/reviews.py#L56)). |
 | M9 | Messaging only works inside an order, so buyers cannot ask a seller anything before purchasing. |
 | M10 | Notifications and favorites have tables but **no read endpoints**. Notifications are written but can never be fetched. |
 
 ### 1.4 Data and performance
 
-- **`tags` is `JSON`, not `JSONB`**, so `Gig.tags.contains(...)` will not work on Postgres ([gigs.py:174,201](backend/app/api/v1/endpoints/gigs.py#L174)).
+- ✅ *(Phase 1: `JSONB` with a GIN index.)* **`tags` was `JSON`, not `JSONB`**, so `Gig.tags.contains(...)` will not work on Postgres ([gigs.py:174,201](backend/app/api/v1/endpoints/gigs.py#L174)).
 - Search uses `ILIKE '%q%'` on title and description, which means full table scans. Use Postgres full-text search (a `tsvector` column with a GIN index) for the MVP.
-- Sorting by price joins packages and returns **duplicate gigs**. The `seller_level` filter joins `User.profile` without joining `User` first.
-- N+1 queries in review listings: 2 extra queries per review ([reviews.py:127-131](backend/app/api/v1/endpoints/reviews.py#L127), [users.py:236-240](backend/app/api/v1/endpoints/users.py#L236)).
-- `view_count += 1` with a commit on every `GET /gigs/{id}`: the read path writes, the counter races under concurrency, and bots inflate it.
-- Deleting a category is a hard delete against an `ON DELETE RESTRICT` foreign key from gigs, so it fails with a 500 instead of a 409.
-- Category CRUD exists twice (`/categories` and `/gigs/categories`).
-- No `CHECK` constraints (rating between 1 and 5, non-negative amounts). `datetime.utcnow()` writes naive datetimes into `timestamptz` columns. `get_db` never rolls back on error.
+- ✅ *(Phase 1: price sort uses a subquery; the level filter uses a subquery on profiles.)* Sorting by price joins packages and returns **duplicate gigs**. The `seller_level` filter joins `User.profile` without joining `User` first.
+- ✅ *(Phase 1: one `selectinload` query.)* N+1 queries in review listings: 2 extra queries per review ([reviews.py:127-131](backend/app/api/v1/endpoints/reviews.py#L127), [users.py:236-240](backend/app/api/v1/endpoints/users.py#L236)).
+- 🟡 *(Phase 1: now an atomic `UPDATE`; bot filtering is still to do.)* `view_count += 1` with a commit on every `GET /gigs/{id}`: the read path writes, the counter races under concurrency, and bots inflate it.
+- ✅ *(Phase 1: returns 409 when the category has gigs.)* Deleting a category is a hard delete against an `ON DELETE RESTRICT` foreign key from gigs, so it fails with a 500 instead of a 409.
+- ✅ *(Phase 1: only `/categories` remains.)* Category CRUD exists twice (`/categories` and `/gigs/categories`).
+- No `CHECK` constraints (rating between 1 and 5, non-negative amounts). ✅ *(Phase 1: datetimes are timezone-aware and `get_db` rolls back on error.)*
 
 ### 1.5 Frontend
 
@@ -141,25 +141,26 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 
 **Exit:** ✅ `alembic upgrade head` succeeds on an empty database, and a fresh venv built from `requirements.txt` imports the models.
 
-### Phase 1: Make the API boot and settle the domain model (1–2 weeks)
+### Phase 1: Make the API boot and settle the domain model ✅ (done 2026-12-18)
 
-- [ ] **Decide the gig model.** The endpoints expect normalized `gig_images`, `gig_faqs` and `gig_requirements` tables, while the schema uses JSON columns. Recommendation: use a normalized table for images (ordering, moderation, CDN keys) and keep JSON for FAQ and requirements in the MVP. Write migration `0002`.
-- [ ] Change `tags` and other queried JSON columns to `JSONB` and add GIN indexes.
-- [ ] One schema module per aggregate. Define enums **once** in `domain/` and import them in the schemas. Delete `schemas/gig.py` or merge it into `schemas/marketplace.py`.
-- [ ] Fix B3, B4 and B6, and remove the duplicate category router.
-- [ ] Replace **passlib with `pwdlib` (argon2)** or call `bcrypt` directly, and replace **python-jose with PyJWT**. Use `sub` as a string.
-- [ ] Remove `create_all` from startup; migrations should run only in deploy.
-- [ ] Set `lazy="raise"` on all relationships so that a missing eager load fails loudly in tests, then add explicit `selectinload` calls.
-- [ ] Use timezone-aware datetimes throughout, and add rollback-on-error to `get_db`.
-- [ ] Tooling: `ruff`, `mypy` (or pyright) in strict mode on `app/`, `pytest` with `httpx.AsyncClient`, and a throwaway Postgres (testcontainers or a CI service).
-- [ ] **CI** (GitHub Actions) for the backend (lint, type-check, test, `alembic upgrade head`) and the frontend (lint, `tsc`, build).
+- [x] **Gig model decided.** Images live in a new `gig_images` table; FAQ (JSON) and requirements (text) stay on `gigs`. Migration `a1f3c5d7e9b2` moves existing gallery URLs over and can be reversed.
+- [x] Every JSON column is now `JSONB`, with a GIN index on `gigs.tags`.
+- [x] One schema module per area (`schemas/user.py`, `gig.py`, `order.py`, `review.py`, `message.py`, plus `common.py` for pagination). Enums are defined once, in `domain/`. `schemas/marketplace.py` is gone.
+- [x] B3–B9 fixed; the duplicate `/gigs/categories` router is removed.
+- [x] passlib → **pwdlib (argon2id)**, python-jose → **PyJWT**. `sub` is a string and the token `type` is checked.
+- [x] `create_all` is removed from startup; only Alembic changes the schema.
+- [x] Every relationship is `lazy="raise"`, with explicit `selectinload`s, and `eager_defaults` is on so timestamps never need a lazy load.
+- [x] Datetimes are timezone-aware, and `get_db` rolls back on error.
+- [x] Tooling: `ruff` (lint and format), `mypy --strict` with the Pydantic plugin, `pytest` with `httpx.AsyncClient` against a real PostgreSQL test database (`usta_test`, recreated each run). 14 tests, including a walkthrough that touches every router.
+- [x] **CI** in `.github/workflows/ci.yml`: backend (ruff, mypy, migrations up/check/down/up, pytest) and frontend (lint, `tsc`, build).
+- Also fixed along the way: S1, S5 (partly), S10, S12, M4, M8, the CORS trailing slash (B12), duplicate gigs in price sorting, N+1 review queries.
 
-**Exit:** `uvicorn main:app` boots, `/docs` renders every route, CI is green, and register → login → `/auth/me` passes in a test.
+**Exit:** ✅ `uvicorn main:app` boots, `/docs` renders all 35 routes, and register → login → `/auth/me` passes in a test. CI has not run on GitHub yet; it runs on the first push.
 
 ### Phase 2: Security and the order state machine (2–3 weeks)
 
 **Auth**
-- [ ] Allow only `buyer` and `seller` at registration. Create admins via a CLI or seed script only.
+- [x] Allow only `buyer` and `seller` at registration (Phase 1). Still to do: a CLI or seed script to create admins.
 - [ ] Email verification and password reset, using a transactional email provider and single-use hashed tokens with an expiry.
 - [ ] Access tokens of about 15 minutes. Check the `type` claim. Rotate refresh tokens and store them server-side (Redis or a database table) with reuse detection, and revoke them on logout or password change.
 - [ ] Make `SECRET_KEY` and the database credentials required. Fail fast if they are missing in production.
@@ -252,7 +253,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 | Day | Work |
 |---|---|
 | 1 | ✅ Phase 0: files recovered, Alembic restored, `requirements.txt`, `.env.example`, README |
-| 2 | Decide the gig model (Phase 1), write migration `0002`, merge the schema modules and enums |
-| 3 | Fix syntax and import errors, swap passlib → pwdlib and python-jose → PyJWT, make the app boot |
-| 4 | pytest + test database, first auth tests, CI workflow for both apps |
-| 5 | Close S1, S2, S3 and S5 (admin self-registration, order PATCH, cancellation rules, token type). These four are the most dangerous issues and are cheap to fix. |
+| 2 | ✅ Gig model decided, migration `0002`, schema modules and enums merged |
+| 3 | ✅ Syntax and import errors fixed, pwdlib and PyJWT, the app boots |
+| 4 | ✅ pytest with a test database, auth and walkthrough tests, CI for both apps |
+| 5 | 🟡 S1 and S5 closed. Next: S2 and S3 (order PATCH, cancellation rules), the start of Phase 2. |

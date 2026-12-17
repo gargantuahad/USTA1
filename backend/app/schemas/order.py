@@ -1,53 +1,35 @@
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict
-from enum import Enum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain.marketplace import EscrowStatus, GigStatus, OrderStatus
+from app.schemas.common import Page, PageParams
+from app.schemas.gig import GigPackageResponse
+from app.schemas.user import UserPublic
 
 
-class OrderStatus(str, Enum):
-    PENDING = "pending"
-    ACTIVE = "active"
-    DELIVERED = "delivered"
-    REVISION = "revision"
-    COMPLETED = "completed"
-    CANCELLED = "cancelled"
-    DISPUTED = "disputed"
-
-
-class EscrowStatus(str, Enum):
-    HELD = "held"
-    RELEASED = "released"
-    REFUNDED = "refunded"
-    PARTIAL_REFUND = "partial_refund"
-
-
-class OrderBase(BaseModel):
+class OrderCreate(BaseModel):
     gig_id: int
     package_id: int
-    requirements: Optional[str] = None
-
-
-class OrderCreate(OrderBase):
-    pass
+    requirements: str | None = Field(None, max_length=5000)
 
 
 class OrderUpdate(BaseModel):
-    status: Optional[OrderStatus] = None
-    requirements: Optional[str] = None
+    # TODO(Phase 2, ROADMAP S2): this lets either party set any status. Replace with explicit
+    # transitions enforced by a state machine.
+    status: OrderStatus | None = None
+    requirements: str | None = Field(None, max_length=5000)
 
 
 class OrderDeliveryRequest(BaseModel):
     delivery_message: str = Field(..., min_length=1, max_length=5000)
-    attachments: List[str] = []
+    attachments: list[str] = Field(default=[], max_length=10)
 
 
 class OrderRevisionRequest(BaseModel):
     revision_message: str = Field(..., min_length=1, max_length=5000)
-    attachments: List[str] = []
-
-
-class OrderCompletionRequest(BaseModel):
-    pass
+    attachments: list[str] = Field(default=[], max_length=10)
 
 
 class OrderCancellationRequest(BaseModel):
@@ -58,9 +40,19 @@ class OrderDisputeRequest(BaseModel):
     reason: str = Field(..., min_length=1, max_length=2000)
 
 
-class OrderResponse(BaseModel):
+class GigSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    
+
+    id: int
+    title: str
+    status: GigStatus
+
+
+class OrderResponse(BaseModel):
+    """Load gig, package, buyer.profile and seller.profile before validating."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     gig_id: int
     buyer_id: int
@@ -72,30 +64,23 @@ class OrderResponse(BaseModel):
     currency: str
     platform_fee: int
     seller_amount: int
-    requirements: Optional[str] = None
-    delivery_deadline: Optional[datetime] = None
-    delivered_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    cancelled_at: Optional[datetime] = None
-    cancellation_reason: Optional[str] = None
+    requirements: str | None = None
+    delivery_deadline: datetime | None = None
+    delivered_at: datetime | None = None
+    completed_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
     revision_count: int
     max_revisions: int
     created_at: datetime
     updated_at: datetime
-    
-    # Related objects
-    gig: Optional["GigListItem"] = None
-    package: Optional["GigPackageResponse"] = None
-    buyer: Optional["UserResponse"] = None
-    seller: Optional["UserResponse"] = None
-
-
-OrderResponse.model_rebuild()
+    gig: GigSummary
+    package: GigPackageResponse
+    buyer: UserPublic
+    seller: UserPublic
 
 
 class OrderListItem(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    
     id: int
     gig_id: int
     buyer_id: int
@@ -104,24 +89,18 @@ class OrderListItem(BaseModel):
     escrow_status: EscrowStatus
     amount: int
     currency: str
-    delivery_deadline: Optional[datetime] = None
+    delivery_deadline: datetime | None = None
     created_at: datetime
     gig_title: str
-    gig_image: Optional[str] = None
+    gig_image: str | None = None
     buyer_name: str
     seller_name: str
 
 
-class OrderSearchFilters(BaseModel):
-    status: Optional[OrderStatus] = None
-    role: Optional[str] = None  # buyer or seller
-    page: int = 1
-    limit: int = 20
+class OrderSearchFilters(PageParams):
+    status: OrderStatus | None = None
+    role: Literal["buyer", "seller"] | None = None
 
 
-class OrderSearchResponse(BaseModel):
-    items: List[OrderListItem]
-    total: int
-    page: int
-    limit: int
-    total_pages: int
+class OrderSearchResponse(Page[OrderListItem]):
+    pass
