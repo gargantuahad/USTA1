@@ -1,0 +1,87 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+
+import { GigStatusBadge } from "@/entities/gig";
+import { RequireAuth } from "@/entities/session";
+import { api, unwrap, type GigStatus } from "@/shared/api";
+import { fmt, useI18n } from "@/shared/i18n";
+import { formatMoney } from "@/shared/lib/money";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { FormMessage } from "@/shared/ui/field";
+import { Skeleton } from "@/shared/ui/skeleton";
+
+const KEY = ["gigs", "mine"];
+
+/** What the seller may ask for next, per status (the API's SELLER_GIG_TRANSITIONS). */
+const NEXT: Partial<Record<GigStatus, GigStatus[]>> = {
+  draft: ["pending_review"],
+  rejected: ["pending_review"],
+  active: ["paused"],
+  paused: ["active"],
+};
+
+function MyGigs() {
+  const { t, lang, href } = useI18n();
+  const created = useSearchParams().get("created");
+  const queryClient = useQueryClient();
+  const gigs = useQuery({
+    queryKey: KEY,
+    queryFn: async () => unwrap(await api.GET("/api/v1/gigs/mine", { params: { query: { limit: 100 } } })),
+  });
+  const setStatus = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: GigStatus }) =>
+      unwrap(await api.PATCH("/api/v1/gigs/{gig_id}/status", { params: { path: { gig_id: id } }, body: { status } }), t.common.error),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+  });
+  const actionLabel: Partial<Record<GigStatus, string>> = {
+    pending_review: t.seller.submit,
+    paused: t.seller.pause,
+    active: t.seller.resume,
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">{t.seller.myGigs}</h1>
+        <Link href={href("/seller/gigs/new")} className={buttonVariants()}>{t.seller.newGig}</Link>
+      </div>
+      {created ? <FormMessage tone="success">{t.seller.form.created}</FormMessage> : null}
+      <FormMessage>{setStatus.error?.message}</FormMessage>
+      {gigs.isPending ? (
+        <Skeleton className="h-40 w-full" />
+      ) : gigs.data?.items.length ? (
+        <ul className="divide-y rounded-xl border">
+          {gigs.data.items.map((gig) => (
+            <li key={gig.id} className="flex flex-wrap items-center gap-3 p-3">
+              <div className="min-w-0 flex-1">
+                <Link href={href(`/gigs/${gig.id}`)} className="font-medium hover:underline">{gig.title}</Link>
+                <p className="text-muted-foreground text-sm">
+                  {gig.min_price != null ? fmt(t.common.from, { price: formatMoney(gig.min_price, gig.currency ?? "KZT", lang) }) : null}
+                </p>
+              </div>
+              <GigStatusBadge status={gig.status} t={t} />
+              {(NEXT[gig.status] ?? []).map((status) => (
+                <Button key={status} size="sm" variant="outline" disabled={setStatus.isPending} onClick={() => setStatus.mutate({ id: gig.id, status })}>
+                  {actionLabel[status]}
+                </Button>
+              ))}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground py-12 text-center">{t.seller.noGigs}</p>
+      )}
+    </div>
+  );
+}
+
+export function MyGigsPage() {
+  return (
+    <RequireAuth roles={["seller"]}>
+      <MyGigs />
+    </RequireAuth>
+  );
+}

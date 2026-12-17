@@ -11,6 +11,7 @@ import json
 import time
 import uuid
 from typing import Any
+from urllib.parse import urlencode
 
 from app.core.config import settings
 from app.infrastructure.payments.base import (
@@ -53,9 +54,9 @@ class FakePaymentProvider:
         self, *, reference: str, amount: int, currency: str, description: str, return_url: str
     ) -> CheckoutSession:
         payment_id = f"fake_pay_{uuid.uuid4().hex}"
+        query = urlencode({"payment": payment_id, "return": return_url})
         return CheckoutSession(
-            provider_payment_id=payment_id,
-            checkout_url=f"{settings.FRONTEND_URL}/checkout/fake?payment={payment_id}&return={return_url}",
+            provider_payment_id=payment_id, checkout_url=f"{settings.FRONTEND_URL}/checkout/fake?{query}"
         )
 
     def parse_webhook(self, headers: dict[str, str], body: bytes) -> WebhookEvent:
