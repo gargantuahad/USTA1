@@ -10,6 +10,7 @@ select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF"]
 ignore = [
     "B008",  # FastAPI's Depends()/Query() in defaults is intended
     "UP046",  # keep Generic[T] for the Pydantic generic models
+    "RUF001",  # Russian and Kazakh strings are meant to contain Cyrillic letters
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -22,7 +23,7 @@ known-first-party = ["app", "main"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "main.py", "tests"]
+files = ["app", "main.py", "scripts", "tests"]
 
 [[tool.mypy.overrides]]
 module = ["asyncpg"]
