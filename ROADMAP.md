@@ -219,10 +219,12 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] Unit tests (Vitest): money, search filters, order actions, redirects, errors, and dictionary completeness for every language.
 - [x] Playwright browser tests in CI against the real API, a fresh database and the production build: search → sign-up → buy → pay → deliver → chat → accept → review → earnings → new gig → moderation → books balance, and pay → dispute → partial refund.
 - [x] Metadata per page, canonical and language alternates, Open Graph for gig pages, live sitemap, robots.txt (indexing only when `ALLOW_INDEXING=true`).
-- [ ] Accessibility audit with axe and a Lighthouse budget. *Forms are labelled and the browser tests find everything by its accessible name, but no automated audit runs yet.*
-- [ ] Content-Security-Policy for the site (needs nonces with Next.js; Phase 6 security review).
+- [x] Accessibility: the browser tests run axe (WCAG 2.2 A and AA plus best practices) on every screen, in every language and on a phone viewport; nothing is exempted. Fixed on the way: contrast, unnamed controls, heading order, label/text mismatches.
+- [x] Lighthouse budget in CI for the public pages (median of 3 runs): performance ≥ 80, accessibility, best practices and SEO ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 300 ms. Locally they score 89–100 on performance and 100 on the rest.
+- [x] Content-Security-Policy with a fresh nonce per page (`frontend/src/shared/lib/csp.ts`): no inline or third-party scripts, no framing. The browser tests fail on any CSP violation and check that injected markup cannot run script. *Send violation reports to Sentry once Phase 5 sets it up.*
+- [x] Found by the browser tests: behind the web app's `/api/v1` proxy, the API saw one address for all users, so everyone shared one rate-limit bucket. The API now trusts `X-Forwarded-For` only from `TRUSTED_PROXIES`.
 
-**Exit:** ✅ the end-to-end happy path passes in CI. Outstanding: run it against staging once Phase 5 creates one.
+**Exit:** ✅ the end-to-end happy path, the accessibility audit and the Lighthouse budget pass in CI. Outstanding: run them against staging once Phase 5 creates one, a native speaker's review of the Kyrgyz text, translatable category names, and image upload (Phase 5).
 
 ### Phase 5: Production infrastructure (1–2 weeks)
 
@@ -230,6 +232,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [ ] Hosting: managed Postgres with point-in-time recovery and daily backups, **with a restore drill done at least once**; managed Redis; object storage with a CDN. Check data-residency constraints (Phase 3).
 - [ ] Staging and production environments. Secrets in a secret manager, never in the repo.
 - [ ] CD: build → migrate (`alembic upgrade head` as a release step) → deploy, with rollback documented.
+- [ ] Client addresses: the load balancer must append the visitor's address to `X-Forwarded-For`, and the API's `TRUSTED_PROXIES` must list exactly the load balancer and web app servers (their private network). Wrong either way, and rate limits either lump all users together or can be dodged.
 - [ ] Observability: structured JSON logs with request IDs, Sentry (backend and frontend), metrics (latency, error rate, queue depth, payment webhook failures), uptime checks. `/health` for liveness and `/ready` that checks the database and Redis.
 - [ ] Load-test search, the gig page and checkout to the launch target, and tune the database pool and indexes.
 - [ ] Dependency scanning (Dependabot or Renovate, `pip-audit`, `npm audit`) in CI.

@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "api:generate": "openapi-typescript openapi.json --default-non-nullable false -o src/shared/api/schema.d.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "lighthouse": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/lighthouse.mts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

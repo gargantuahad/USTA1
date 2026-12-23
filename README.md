@@ -99,7 +99,8 @@ need email confirmation: without SMTP settings the confirmation link is printed 
 Payments use the built-in fake provider: its checkout page has "Pay" and "Decline" buttons.
 
 **End-to-end tests.** Playwright drives a real browser through buying, paying, delivering,
-reviewing, moderation and a dispute. Start the API and the site on a seeded database, then:
+reviewing, moderation and a dispute, and checks every screen for accessibility problems (axe)
+and Content-Security-Policy violations. Start the API and the site on a seeded database, then:
 
 ```bash
 cd frontend
@@ -107,7 +108,8 @@ npx playwright install chromium            # once
 E2E_BASE_URL=http://localhost:3000 E2E_PASSWORD='choose-one' E2E_ADMIN_PASSWORD='admin-password' npm run test:e2e
 ```
 
-CI runs the same tests against a fresh database and the production build on every push.
+CI runs the same tests against a fresh database and the production build on every push, then a
+Lighthouse budget for the public pages (`npm run lighthouse`).
 
 ## Repository layout
 

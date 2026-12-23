@@ -32,6 +32,9 @@ ESLint enforces this (`eslint.config.mjs`).
   test checks ky and en have the same keys and placeholders).
 - **Money** arrives in tyiyn (1/100 som); show it with `formatMoney`, read input with `parseMoney`,
   and label price fields with `currencyUnit`. The currency is `shared/config/market.ts`.
+- **Security headers:** `proxy.ts` sends a Content-Security-Policy with a fresh nonce for every
+  page (`shared/lib/csp.ts`). Inline scripts, inline event handlers and third-party scripts are
+  blocked; a new third-party script or style needs the policy changed first.
 - **Server components** must not import values (constants, functions) from `"use client"`
   modules: they arrive as client references. Put shared constants in plain modules.
 
@@ -42,6 +45,7 @@ ESLint enforces this (`eslint.config.mjs`).
 | `npm run dev` | development server |
 | `npm run lint` / `npm run typecheck` | ESLint (with layer rules) / TypeScript |
 | `npm test` | unit tests (Vitest) |
-| `npm run test:e2e` | browser tests (Playwright), against a running site and API |
+| `npm run test:e2e` | browser tests (Playwright) with accessibility and CSP checks, against a running site and API |
+| `npm run lighthouse` | Lighthouse budget for the public pages (set `E2E_BASE_URL`; use a production build) |
 | `npm run api:generate` | regenerate `src/shared/api/schema.d.ts` from `openapi.json` |
 | `npm run build` | production build |

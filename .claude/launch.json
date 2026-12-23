@@ -24,7 +24,7 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "cd frontend && export API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 && npx next build && npx next start --port 3010"
+        "cd frontend && export API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 ALLOW_INDEXING=true && npx next build && npx next start --port 3010"
       ],
       "port": 3010
     }
