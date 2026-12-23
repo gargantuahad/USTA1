@@ -14,6 +14,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
 import { Textarea } from "@/shared/ui/textarea";
+import { CURRENCY } from "@/shared/config/market";
 
 /** Package picker and the order button: creates the order, opens the provider's checkout. */
 export function OrderPanel({ gig }: { gig: Gig }) {
@@ -77,7 +78,7 @@ export function OrderPanel({ gig }: { gig: Gig }) {
         <div className="space-y-3">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="font-medium">{selected.title}</h3>
-            <span className="text-lg font-semibold">{formatMoney(selected.price, selected.currency ?? "KZT", lang)}</span>
+            <span className="text-lg font-semibold">{formatMoney(selected.price, selected.currency ?? CURRENCY, lang)}</span>
           </div>
           <p className="text-muted-foreground text-sm whitespace-pre-line">{selected.description}</p>
           <p className="text-sm">
@@ -119,7 +120,7 @@ export function OrderPanel({ gig }: { gig: Gig }) {
               </Field>
               <FormMessage>{order.error?.message}</FormMessage>
               <Button type="submit" className="w-full" size="lg" disabled={order.isPending}>
-                {fmt(t.gig.order, { price: formatMoney(selected.price, selected.currency ?? "KZT", lang) })}
+                {fmt(t.gig.order, { price: formatMoney(selected.price, selected.currency ?? CURRENCY, lang) })}
               </Button>
               <p className="text-muted-foreground text-xs">{t.orders.payHint}</p>
             </form>

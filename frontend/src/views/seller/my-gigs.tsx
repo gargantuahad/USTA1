@@ -12,6 +12,7 @@ import { formatMoney } from "@/shared/lib/money";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { CURRENCY } from "@/shared/config/market";
 
 const KEY = ["gigs", "mine"];
 
@@ -59,7 +60,7 @@ function MyGigs() {
               <div className="min-w-0 flex-1">
                 <Link href={href(`/gigs/${gig.id}`)} className="font-medium hover:underline">{gig.title}</Link>
                 <p className="text-muted-foreground text-sm">
-                  {gig.min_price != null ? fmt(t.common.from, { price: formatMoney(gig.min_price, gig.currency ?? "KZT", lang) }) : null}
+                  {gig.min_price != null ? fmt(t.common.from, { price: formatMoney(gig.min_price, gig.currency ?? CURRENCY, lang) }) : null}
                 </p>
               </div>
               <GigStatusBadge status={gig.status} t={t} />

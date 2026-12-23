@@ -5,6 +5,7 @@ import type { GigListItem } from "@/shared/api";
 import { fmt, localePath, type Dictionary, type Locale } from "@/shared/i18n";
 import { formatMoney } from "@/shared/lib/money";
 import { Card } from "@/shared/ui/card";
+import { CURRENCY } from "@/shared/config/market";
 
 import { GigImage } from "./gig-image";
 
@@ -31,7 +32,7 @@ export function GigCard({ gig, lang, t }: { gig: GigListItem; lang: Locale; t: D
             </span>
             {gig.min_price != null ? (
               <span className="font-semibold">
-                {fmt(t.common.from, { price: formatMoney(gig.min_price, gig.currency ?? "KZT", lang) })}
+                {fmt(t.common.from, { price: formatMoney(gig.min_price, gig.currency ?? CURRENCY, lang) })}
               </span>
             ) : null}
           </div>

@@ -113,7 +113,7 @@ async def seller_balance(current_user: SellerUser, db: DbSession) -> SellerBalan
         return int(total or 0)
 
     return SellerBalance(
-        currency="KZT",
+        currency=settings.CURRENCY,
         available=int(available or 0),
         on_hold=int(total_unpaid or 0) - int(available or 0),
         in_escrow=int(in_escrow or 0),

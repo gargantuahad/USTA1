@@ -28,10 +28,11 @@ DEMO_CATEGORIES = [
     ("Маркетинг", "marketing"),
 ]
 DEMO_GIGS = [
-    ("design", "Сделаю логотип для вашего бизнеса", ["логотип", "брендинг"], 1_500_000),
-    ("development", "Создам лендинг на Next.js", ["сайт", "лендинг"], 6_000_000),
-    ("writing", "Переведу текст с русского на казахский", ["перевод", "казахский"], 500_000),
-    ("marketing", "Настрою рекламу в Instagram", ["smm", "реклама"], 3_000_000),
+    # Prices in tyiyn: 300_000 is 3 000 som.
+    ("design", "Сделаю логотип для вашего бизнеса", ["логотип", "брендинг"], 300_000),
+    ("development", "Создам лендинг на Next.js", ["сайт", "лендинг"], 2_000_000),
+    ("writing", "Переведу текст с русского на кыргызский", ["перевод", "кыргызский"], 100_000),
+    ("marketing", "Настрою рекламу в Instagram", ["smm", "реклама"], 800_000),
 ]
 
 
@@ -39,15 +40,15 @@ def _user(email: str, name: str, role: UserRole, password_hash: str) -> User:
     user = User(
         email=email, password_hash=password_hash, role=role, status=UserStatus.ACTIVE, is_verified=True
     )
-    user.profile = Profile(full_name=name, languages=["ru", "kk"])
+    user.profile = Profile(full_name=name, languages=["ru", "ky"])
     return user
 
 
 async def seed_demo(password: str) -> str:
-    """Verified demo accounts (seller@demo.usta.kz, buyer@demo.usta.kz) and published gigs, for
+    """Verified demo accounts (seller@demo.usta.kg, buyer@demo.usta.kg) and published gigs, for
     trying the site locally and for the end-to-end tests. Idempotent."""
     async with async_session_maker() as db:
-        if await db.scalar(select(User.id).where(User.email == "seller@demo.usta.kz")):
+        if await db.scalar(select(User.id).where(User.email == "seller@demo.usta.kg")):
             return "Demo data already present"
         categories = {}
         for order, (name, slug) in enumerate(DEMO_CATEGORIES):
@@ -57,8 +58,8 @@ async def seed_demo(password: str) -> str:
                 db.add(category)
             categories[slug] = category
         hashed = hash_password(password)
-        seller = _user("seller@demo.usta.kz", "Дана Сейткали", UserRole.SELLER, hashed)
-        db.add_all([seller, _user("buyer@demo.usta.kz", "Арман Нуров", UserRole.BUYER, hashed)])
+        seller = _user("seller@demo.usta.kg", "Айпери Токтогулова", UserRole.SELLER, hashed)
+        db.add_all([seller, _user("buyer@demo.usta.kg", "Нурлан Асанов", UserRole.BUYER, hashed)])
         await db.flush()
         for slug, title, tags, price in DEMO_GIGS:
             gig = Gig(
@@ -77,6 +78,7 @@ async def seed_demo(password: str) -> str:
                     title="Базовый",
                     description="Основной вариант",
                     price=price,
+                    currency=settings.CURRENCY,
                     delivery_time_days=3,
                     revisions=1,
                     features=["1 вариант"],
@@ -87,6 +89,7 @@ async def seed_demo(password: str) -> str:
                     title="Стандарт",
                     description="Больше вариантов",
                     price=price * 2,
+                    currency=settings.CURRENCY,
                     delivery_time_days=5,
                     revisions=3,
                     features=["3 варианта"],

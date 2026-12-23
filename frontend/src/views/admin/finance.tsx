@@ -8,6 +8,7 @@ import { formatMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { CURRENCY } from "@/shared/config/market";
 
 export function FinanceTab() {
   const { t, lang } = useI18n();
@@ -41,7 +42,7 @@ export function FinanceTab() {
               {Object.entries(books.data.balances).map(([account, amount]) => (
                 <div key={account} className="flex justify-between gap-2 border-b py-1">
                   <dt className="text-muted-foreground font-mono text-xs">{account}</dt>
-                  <dd>{formatMoney(amount, "KZT", lang)}</dd>
+                  <dd>{formatMoney(amount, CURRENCY, lang)}</dd>
                 </div>
               ))}
             </dl>

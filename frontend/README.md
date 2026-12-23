@@ -29,8 +29,9 @@ ESLint enforces this (`eslint.config.mjs`).
 - **Tokens:** the access token lives in memory only; the refresh token is an HttpOnly cookie
   scoped to `/api/v1/auth`. Never store tokens in `localStorage`.
 - **Text:** every visible string comes from `shared/i18n/dictionaries` (ru is the source; a unit
-  test checks kk and en have the same keys and placeholders).
-- **Money** arrives in tiyn; show it with `formatMoney`, read input with `parseMoney`.
+  test checks ky and en have the same keys and placeholders).
+- **Money** arrives in tyiyn (1/100 som); show it with `formatMoney`, read input with `parseMoney`,
+  and label price fields with `currencyUnit`. The currency is `shared/config/market.ts`.
 - **Server components** must not import values (constants, functions) from `"use client"`
   modules: they arrive as client references. Put shared constants in plain modules.
 

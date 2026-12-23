@@ -1,8 +1,8 @@
 # Usta
 
-A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) for Kazakhstan and Central Asia.
+A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) The pilot launches in **Kyrgyzstan** (prices in som, Russian and Kyrgyz), followed by other CIS countries.
 
-> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kazakh and English.
+> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kyrgyz and English.
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -82,7 +82,7 @@ cp .env.example .env.local   # API_URL points at the backend above
 npm run dev
 ```
 
-The site runs on http://localhost:3000 and redirects to a language: `/ru`, `/kk` or `/en`.
+The site runs on http://localhost:3000 and redirects to a language: `/ru`, `/ky` or `/en`.
 See [frontend/README.md](frontend/README.md) for the code layout and scripts.
 
 **Demo data.** To click around with sample accounts and gigs, seed a local database (this
@@ -93,7 +93,7 @@ cd backend
 DEMO_PASSWORD='choose-one' venv/bin/python -m app.cli seed-demo
 ```
 
-This creates `buyer@demo.usta.kz` and `seller@demo.usta.kz` with that password, four
+This creates `buyer@demo.usta.kg` and `seller@demo.usta.kg` with that password, four
 categories and four published gigs. Add an admin with `app.cli create-admin`. New sign-ups
 need email confirmation: without SMTP settings the confirmation link is printed in the API log.
 Payments use the built-in fake provider: its checkout page has "Pay" and "Decline" buttons.

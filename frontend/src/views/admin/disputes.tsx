@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { api, unwrap, type Schemas } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
-import { formatMoney, parseMoney } from "@/shared/lib/money";
+import { currencyUnit, formatMoney, parseMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -20,6 +20,7 @@ const KEY = ["admin", "disputes"];
 
 function ResolveForm({ dispute }: { dispute: Dispute }) {
   const { t, lang } = useI18n();
+  const amountLabel = fmt(t.admin.refundAmount, { currency: currencyUnit(lang, dispute.order.currency) });
   const queryClient = useQueryClient();
   const [outcome, setOutcome] = useState<Outcome>("refund");
   const [amount, setAmount] = useState("");
@@ -42,7 +43,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         setProblem(null);
         const refund = outcome === "partial" ? parseMoney(amount) : null;
         if (outcome === "partial" && (refund === null || refund <= 0 || refund >= dispute.order.amount)) {
-          setProblem(`${t.admin.refundAmount}: 0 – ${formatMoney(dispute.order.amount, dispute.order.currency, lang)}`);
+          setProblem(`${amountLabel}: 0 – ${formatMoney(dispute.order.amount, dispute.order.currency, lang)}`);
           return;
         }
         resolve.mutate({ outcome, resolution: resolution.trim(), refund_amount: refund });
@@ -56,7 +57,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         </NativeSelect>
       </Field>
       {outcome === "partial" ? (
-        <Field label={t.admin.refundAmount} htmlFor={`amount-${dispute.id}`}>
+        <Field label={amountLabel} htmlFor={`amount-${dispute.id}`}>
           <Input id={`amount-${dispute.id}`} inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
       ) : (

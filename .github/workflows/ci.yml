@@ -155,7 +155,7 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE usta_e2e"
           alembic upgrade head
           DEMO_PASSWORD="$E2E_PASSWORD" python -m app.cli seed-demo
-          ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" python -m app.cli create-admin admin@demo.usta.kz --name "Админ"
+          ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" python -m app.cli create-admin admin@demo.usta.kg --name "Админ"
           nohup uvicorn main:app --port 8000 > ../api.log 2>&1 &
           timeout 60 bash -c 'until curl -sf http://localhost:8000/health; do sleep 1; done'
       - name: Build and start the site

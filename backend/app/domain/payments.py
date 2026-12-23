@@ -1,6 +1,6 @@
 """Payments, refunds, payouts, provider webhook events, and the double-entry ledger.
 
-Amounts are integers in the smallest currency unit (tiyn for KZT).
+Amounts are integers in the smallest currency unit (tyiyn for KGS).
 """
 
 from __future__ import annotations

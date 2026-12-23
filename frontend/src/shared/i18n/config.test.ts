@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { fmt, isLocale, localePath, matchLocale } from "./config";
 import en from "./dictionaries/en";
-import kk from "./dictionaries/kk";
+import ky from "./dictionaries/ky";
 import ru from "./dictionaries/ru";
 
 describe("matchLocale", () => {
   it.each([
-    ["kk-KZ,kk;q=0.9,ru;q=0.8", "kk"],
+    ["ky-KG,ky;q=0.9,ru;q=0.8", "ky"],
+    ["kk-KZ,kk;q=0.9", "ru"],
     ["en-US,en;q=0.9", "en"],
     ["de-DE,en;q=0.5,ru;q=0.7", "ru"],
     ["fr", "ru"],
@@ -19,14 +20,14 @@ describe("matchLocale", () => {
 
 describe("helpers", () => {
   it("builds locale paths", () => {
-    expect(localePath("kk", "/gigs/5")).toBe("/kk/gigs/5");
+    expect(localePath("ky", "/gigs/5")).toBe("/ky/gigs/5");
     expect(localePath("ru", "/")).toBe("/ru");
   });
   it("fills placeholders and leaves unknown ones", () => {
     expect(fmt("Заказ №{id} {x}", { id: 7 })).toBe("Заказ №7 {x}");
   });
   it("knows its locales", () => {
-    expect(isLocale("kk")).toBe(true);
+    expect(isLocale("ky")).toBe(true);
     expect(isLocale("de")).toBe(false);
   });
 });
@@ -42,7 +43,7 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((mat
 
 describe.each([
   ["en", en],
-  ["kk", kk],
+  ["ky", ky],
 ])("%s dictionary", (_, dictionary) => {
   const source = new Map(entries(ru));
   const target = new Map(entries(dictionary));

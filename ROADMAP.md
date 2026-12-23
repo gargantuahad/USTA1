@@ -12,7 +12,7 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 | Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
 | Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
 | Order and escrow logic | 🟡 Checkout, signed webhooks, double-entry ledger, refunds, payouts, worker, daily reconciliation (Phase 3), all against a **fake provider**. No real money moves until a provider is connected | Pick a provider |
-| Frontend | 🟡 Whole marketplace UI in ru/kk/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens; unit and browser tests in CI | Image upload (Phase 5), Kazakh review by a native speaker |
+| Frontend | 🟡 Whole marketplace UI in ru/ky/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens; unit, browser and accessibility tests in CI | Image upload (Phase 5), Kyrgyz review by a native speaker, translatable category names |
 | Tests / CI / deploy | 🟡 49 backend tests incl. an authorization matrix and the full state-machine table; CI with Postgres and Redis; no deploy yet | In progress |
 | Dependencies | 🟡 Backend pinned in `requirements*.txt`. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
 
@@ -126,7 +126,7 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 
 ## 2. Roadmap
 
-The estimates assume **one full-time developer**. Phases 2–3 (backend) and Phase 4 (frontend) can overlap once the API contract has settled at the end of Phase 1. The currency default (`KZT`) suggests a launch in Kazakhstan; the legal and payment notes below assume that.
+The estimates assume **one full-time developer**. Phases 2–3 (backend) and Phase 4 (frontend) can overlap once the API contract has settled at the end of Phase 1. The pilot launches in **Kyrgyzstan** (currency KGS, Russian and Kyrgyz), then other CIS countries. The legal and payment notes below are for Kyrgyzstan; every further country needs the same checks of its own.
 
 ### Phase 0: Recover and stabilize ✅ (done 2026-12-18, except the commit)
 
@@ -187,12 +187,12 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 
 ### Phase 3: Payments and escrow ✅ code done 2026-12-18 (real provider still to connect)
 
-- [ ] **Pick a payment provider (PSP) that supports KZT and marketplace or split payouts.** Avoid holding customer funds yourself; holding third-party money can require a license. **Check this with a lawyer before you build.** *This is your decision. To connect it, implement `PaymentProvider` (`backend/app/infrastructure/payments/base.py`: checkout, webhook verification, refund, payout) and register it in `get_payment_provider`. Sellers will also need payout details (card or IBAN), which depends on the provider.*
+- [ ] **Pick a payment provider (PSP) that works in Kyrgyzstan, supports KGS and the ways people there pay (local cards, Visa/Mastercard, QR payments from bank apps), and can do marketplace or split payouts.** Avoid holding customer funds yourself; holding third-party money can require a license. **Check this with a lawyer before you build.** *This is your decision. To connect it, implement `PaymentProvider` (`backend/app/infrastructure/payments/base.py`: checkout, webhook verification, refund, payout) and register it in `get_payment_provider`. Sellers will also need payout details (card or IBAN), which depends on the provider.*
 - [x] Checkout flow: orders are created as `pending_payment`; `POST /orders/{id}/checkout` opens (or resumes) a provider checkout; the order becomes `active` **only from a verified webhook**. Signatures and timestamps are checked, events are stored once (`payment_events`), a payment for the wrong amount never activates an order, and money that arrives for an expired order is refunded automatically.
 - [x] A double-entry **ledger** (`ledger_accounts`, `ledger_entries`): escrow, platform revenue, seller balances, pending refunds and payouts. Every journal must sum to zero. Full and partial refunds, payouts after `ESCROW_HOLD_DAYS`, integer math only, fee rate in config.
 - [x] Background worker (`python -m app.worker`, no extra infrastructure: PostgreSQL advisory locks keep each job single-instance): expire unpaid orders, auto-complete after `AUTO_RELEASE_DAYS`, late-delivery notices, send refunds and payouts with retries, and a daily reconciliation that alerts admins. Admins can list failed refunds and retry them.
 - [ ] Reconciliation **against the provider's settlement reports**: needs a real provider (a TODO in `reconcile_books`).
-- [ ] Legal pages (public offer or terms, privacy policy, refund policy). **Kazakhstan's personal-data law includes data-localization requirements**, which affect where the database can be hosted. Confirm this with a lawyer.
+- [ ] Legal pages (public offer or terms, privacy policy, refund policy). **Check Kyrgyzstan's personal-data law with a local lawyer**: whether the platform must register as a personal-data holder, and whether users' data may be stored or processed outside the country. The answer decides where the database is hosted (Phase 5). Also check how sellers' income is taxed and what that means for payouts.
 
 **Exit:** ✅ in test mode, pay → deliver → approve → payout and pay → dispute → partial refund both run end to end, and the ledger reconciles to zero (`backend/tests/test_payments.py`). Outstanding: the real provider and the legal pages.
 
@@ -203,7 +203,8 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] Feature-Sliced Design (`app`, `views` (FSD "pages": Next reserves `src/pages`), `widgets`, `features`, `entities`, `shared`), with the layer boundaries enforced by ESLint.
 - [x] A typed API client generated from FastAPI's OpenAPI (`openapi-typescript` + `openapi-fetch`). CI fails if `frontend/openapi.json` or the generated types drift from the backend.
 - [x] Auth: sign-up, email confirmation, sign-in, password reset and change, token refresh, route guards. The browser calls the API through a same-origin `/api/v1` rewrite, so the HttpOnly refresh cookie is first-party; the access token lives in memory only, and refreshes are serialized across tabs (Web Locks) so token rotation never trips reuse detection.
-- [x] i18n: Russian, Kazakh and English under `/ru`, `/kk`, `/en`, chosen from the last visit or the browser; KZT money formatting. *The Kazakh text needs a native speaker's review.*
+- [x] i18n: Russian, Kyrgyz and English under `/ru`, `/ky`, `/en`, chosen from the last visit or the browser; prices in som (KGS), shown as "3 000 сом" because most fonts lack the new ⃀ sign. *The Kyrgyz text needs a native speaker's review.* (Kazakh was dropped for the pilot; it is in git history for the Kazakhstan launch.)
+- [ ] Category names are stored in one language (Russian), so the Kyrgyz and English pages show them in Russian. Make them translatable in the API (a name per language).
 
 **Screens**
 1. [x] Home, categories, search with filters (server-rendered, shareable URLs).
@@ -251,6 +252,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - Better search (Meilisearch or OpenSearch) once Postgres full-text search stops being enough.
 - Seller levels and response-time metrics, computed by scheduled jobs.
 - Promotions, coupons, seller analytics, a mobile-friendly PWA.
+- More CIS countries: at first one deployment per country (its `CURRENCY`, languages, payment provider and legal pages); shared accounts and multi-currency payouts only once there is demand.
 
 ---
 

@@ -2,7 +2,7 @@ import ipaddress
 import secrets
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AnyHttpUrl, BeforeValidator, computed_field, field_validator, model_validator
+from pydantic import AnyHttpUrl, BeforeValidator, Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -117,6 +117,10 @@ class Settings(BaseSettings):
     PAYMENT_MAX_ATTEMPTS: int = 5
 
     # Escrow and fees
+    # The one currency this deployment prices, charges and pays out in (ISO 4217). The pilot is
+    # Kyrgyzstan: KGS, in tyiyn (100 tyiyn = 1 som). Other countries get their own deployment
+    # until multi-currency payouts are designed.
+    CURRENCY: str = Field(default="KGS", pattern=r"^[A-Z]{3}$")
     PLATFORM_FEE_PERCENT: int = 10
     ESCROW_HOLD_DAYS: int = 14
     AUTO_RELEASE_DAYS: int = 3

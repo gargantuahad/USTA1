@@ -68,7 +68,7 @@ test("the seller sees the earnings and publishes a new gig", async ({ browser })
   await page.getByLabel("Подробное описание").fill("Нарисую иллюстрацию для книги, сайта или упаковки. Обсудим стиль и сроки.");
   await page.getByLabel("Название пакета").fill("Эскиз");
   await page.getByLabel("Что входит").fill("Один эскиз");
-  await page.getByLabel("Цена, ₸").fill("8000");
+  await page.getByLabel("Цена, сом").fill("8000");
   await page.getByRole("button", { name: "Сохранить черновик" }).click();
 
   await expect(page).toHaveURL(/\/ru\/seller\/gigs\?created=1$/);
@@ -105,7 +105,8 @@ test("a dispute ends in a partial refund", async ({ browser }) => {
   const orderId = disputed.split("/").pop() ?? "";
   const card = admin.getByRole("listitem").filter({ hasText: `Заказ №${orderId}` });
   await card.getByLabel("Решение").selectOption("partial");
-  await card.getByLabel("Сумма возврата, ₸").fill("5000");
+  // The logo gig costs 3 000 som; half of it goes back.
+  await card.getByLabel("Сумма возврата, сом").fill("1500");
   await card.getByLabel("Комментарий к решению").fill("Половина работы");
   await card.getByRole("button", { name: "Решить спор" }).click();
   await expect(card).toHaveCount(0);

@@ -4,7 +4,7 @@ import { isLocale, LOCALE_COOKIE, matchLocale } from "@/shared/i18n/config";
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
-/** Every page lives under a language prefix (/ru, /kk, /en). A path without one, such as the
+/** Every page lives under a language prefix (/ru, /ky, /en). A path without one, such as the
  * links in our emails or the payment return URL, is redirected to the visitor's language: the
  * one they last browsed in (cookie), else their browser's. */
 export function proxy(request: NextRequest) {

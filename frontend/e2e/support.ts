@@ -3,9 +3,9 @@ import { expect, type Browser, type Page } from "@playwright/test";
 /** The seed-demo accounts. Their passwords come from the environment, never from the repo. */
 export const PASSWORD = process.env.E2E_PASSWORD ?? "";
 export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
-export const BUYER = "buyer@demo.usta.kz";
-export const SELLER = "seller@demo.usta.kz";
-export const ADMIN = "admin@demo.usta.kz";
+export const BUYER = "buyer@demo.usta.kg";
+export const SELLER = "seller@demo.usta.kg";
+export const ADMIN = "admin@demo.usta.kg";
 export const HAVE_ACCOUNTS = Boolean(PASSWORD && ADMIN_PASSWORD);
 
 // One signed-in page per account for the whole run: the API allows 10 sign-ins per 5 minutes

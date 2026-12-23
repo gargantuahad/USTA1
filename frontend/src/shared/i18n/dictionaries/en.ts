@@ -2,7 +2,7 @@ import type { Dictionary } from "./ru";
 
 const en: Dictionary = {
   meta: {
-    title: "Usta — freelance services in Kazakhstan",
+    title: "Usta — freelance services in Kyrgyzstan",
     description: "Hire freelancers for design, development, writing and more. Your payment is held safely until you accept the work.",
   },
   nav: {
@@ -69,8 +69,8 @@ const en: Dictionary = {
     query: "Search",
     category: "Category",
     allCategories: "All categories",
-    minPrice: "Min price, ₸",
-    maxPrice: "Max price, ₸",
+    minPrice: "Min price, {currency}",
+    maxPrice: "Max price, {currency}",
     deliveryDays: "Delivery within, days",
     minRating: "Min rating",
     sort: "Sort by",
@@ -257,7 +257,7 @@ const en: Dictionary = {
       packages: "Packages",
       packageTitle: "Package name",
       packageDescription: "What's included",
-      price: "Price, ₸",
+      price: "Price, {currency}",
       revisions: "Revisions",
       addPackage: "Add a package",
       removePackage: "Remove package",
@@ -292,7 +292,7 @@ const en: Dictionary = {
     outcomeRefund: "Refund the buyer",
     outcomeRelease: "Pay the seller",
     outcomePartial: "Partial refund",
-    refundAmount: "Refund amount, ₸",
+    refundAmount: "Refund amount, {currency}",
     resolution: "Note on the decision",
     noDisputes: "No open disputes",
     suspend: "Suspend",

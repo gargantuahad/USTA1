@@ -1,7 +1,7 @@
 import { GigGrid } from "@/entities/gig";
 import { serverApi } from "@/shared/api/server";
 import { fmt, getDictionary, localePath, type Locale } from "@/shared/i18n";
-import { toMajor } from "@/shared/lib/money";
+import { currencyUnit, toMajor } from "@/shared/lib/money";
 import { buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
@@ -60,11 +60,11 @@ export async function SearchPage({ lang, searchParams }: { lang: Locale; searchP
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="f-min">{t.search.minPrice}</Label>
+              <Label htmlFor="f-min">{fmt(t.search.minPrice, { currency: currencyUnit(lang) })}</Label>
               <Input id="f-min" name="min_price" inputMode="decimal" defaultValue={filters.min_price != null ? toMajor(filters.min_price) : ""} />
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="f-max">{t.search.maxPrice}</Label>
+              <Label htmlFor="f-max">{fmt(t.search.maxPrice, { currency: currencyUnit(lang) })}</Label>
               <Input id="f-max" name="max_price" inputMode="decimal" defaultValue={filters.max_price != null ? toMajor(filters.max_price) : ""} />
             </div>
           </div>

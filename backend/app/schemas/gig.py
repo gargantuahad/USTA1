@@ -1,11 +1,22 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from app.core.config import settings
 from app.domain.marketplace import GigStatus, PackageType
 from app.schemas.common import MediaUrl, Page, PageParams, Tag
 from app.schemas.user import UserPublic
+
+
+def _platform_currency(value: str) -> str:
+    """Prices are in the platform's currency only: payments and payouts run in one currency."""
+    if value != settings.CURRENCY:
+        raise ValueError(f"Prices must be in {settings.CURRENCY}")
+    return value
+
+
+Currency = Annotated[str, AfterValidator(_platform_currency)]
 
 # --- Categories ---------------------------------------------------------------------------------
 
@@ -55,8 +66,8 @@ class GigPackageCreate(BaseModel):
     type: PackageType
     title: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=1, max_length=2000)
-    price: int = Field(..., ge=0, description="In the smallest currency unit (tiyn for KZT)")
-    currency: str = Field(default="KZT", min_length=3, max_length=3)
+    price: int = Field(..., ge=0, description="In the smallest currency unit (tyiyn for KGS)")
+    currency: Currency = settings.CURRENCY
     delivery_time_days: int = Field(..., ge=1, le=365)
     revisions: int = Field(default=0, ge=0, le=100)
     features: list[str] = Field(default=[], max_length=20)
@@ -67,7 +78,7 @@ class GigPackageUpdate(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=100)
     description: str | None = Field(None, min_length=1, max_length=2000)
     price: int | None = Field(None, ge=0)
-    currency: str | None = Field(None, min_length=3, max_length=3)
+    currency: Currency | None = None
     delivery_time_days: int | None = Field(None, ge=1, le=365)
     revisions: int | None = Field(None, ge=0, le=100)
     features: list[str] | None = Field(None, max_length=20)

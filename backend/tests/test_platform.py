@@ -76,15 +76,32 @@ async def test_media_urls_are_validated(client: AsyncClient, market: Market, url
 async def test_media_hosts_can_be_restricted(
     client: AsyncClient, market: Market, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(settings, "MEDIA_ALLOWED_HOSTS", ["cdn.usta.kz"])
+    monkeypatch.setattr(settings, "MEDIA_ALLOWED_HOSTS", ["cdn.usta.kg"])
     profile = f"{API}/users/me/profile"
     ok = await client.patch(
-        profile, json={"avatar_url": "https://img.cdn.usta.kz/me.png"}, headers=market.h["buyer"]
+        profile, json={"avatar_url": "https://img.cdn.usta.kg/me.png"}, headers=market.h["buyer"]
     )
     assert ok.status_code == 200, ok.text
-    for bad in ("https://cdn.example.com/me.png", "https://cdn.usta.kz.evil.com/me.png"):
+    for bad in ("https://cdn.example.com/me.png", "https://cdn.usta.kg.evil.com/me.png"):
         rejected = await client.patch(profile, json={"avatar_url": bad}, headers=market.h["buyer"])
         assert rejected.status_code == 422, bad
+
+
+async def test_prices_are_in_the_platform_currency(client: AsyncClient, market: Market) -> None:
+    package = GIG_PAYLOAD["packages"][0]
+    payload = {
+        **GIG_PAYLOAD,
+        "category_id": market.category["id"],
+        "packages": [{**package, "currency": "USD"}],
+    }
+    response = await client.post(f"{API}/gigs", json=payload, headers=market.h["seller"])
+    assert response.status_code == 422
+    assert f"Prices must be in {settings.CURRENCY}" in response.text
+
+    payload["packages"] = [package]
+    created = await client.post(f"{API}/gigs", json=payload, headers=market.h["seller"])
+    assert created.status_code == 201, created.text
+    assert {p["currency"] for p in created.json()["packages"]} == {settings.CURRENCY}
 
 
 async def test_list_fields_are_bounded(client: AsyncClient, market: Market) -> None:
@@ -109,7 +126,7 @@ def _deployed(**overrides: object) -> Settings:
         "PAYMENT_WEBHOOK_SECRET": "w" * 40,
         "SECRET_KEY": "s" * 40,
         "POSTGRES_PASSWORD": "a-real-database-password",
-        "ALLOWED_HOSTS": "api.usta.kz",
+        "ALLOWED_HOSTS": "api.usta.kg",
         "RATE_LIMIT_BACKEND": "redis",
         "SMTP_HOST": "smtp.example.com",
     }
@@ -120,7 +137,7 @@ def _deployed(**overrides: object) -> Settings:
 def test_production_settings_are_checked() -> None:
     good = _deployed()
     assert good.is_deployed and not good.docs_enabled
-    assert good.ALLOWED_HOSTS == ["api.usta.kz"]
+    assert good.ALLOWED_HOSTS == ["api.usta.kg"]
     for bad in (
         {"SECRET_KEY": "short"},
         {"POSTGRES_PASSWORD": "postgres"},

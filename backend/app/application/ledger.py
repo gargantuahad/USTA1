@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.domain.marketplace import EscrowStatus, Order
 from app.domain.payments import (
     LedgerAccount,
@@ -171,7 +172,8 @@ async def payout_failed(db: AsyncSession, payout: Payout) -> None:
 # --- Balances and reconciliation --------------------------------------------------------
 
 
-async def balance(db: AsyncSession, code: str, currency: str = "KZT") -> int:
+async def balance(db: AsyncSession, code: str, currency: str | None = None) -> int:
+    currency = currency or settings.CURRENCY
     result = await db.execute(
         select(func.coalesce(func.sum(LedgerEntry.amount), 0))
         .join(LedgerAccount, LedgerAccount.id == LedgerEntry.account_id)
@@ -209,7 +211,7 @@ async def reconcile(db: AsyncSession) -> Reconciliation:
     )
     per_currency: dict[str, int] = defaultdict(int)
     for code, currency, total in rows.all():
-        report.balances[f"{code}:{currency}" if currency != "KZT" else code] = int(total)
+        report.balances[f"{code}:{currency}" if currency != settings.CURRENCY else code] = int(total)
         per_currency[currency] += int(total)
     for currency, total in per_currency.items():
         if total != 0:

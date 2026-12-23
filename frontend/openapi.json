@@ -1037,9 +1037,7 @@
       "GigPackageCreate": {
         "properties": {
           "currency": {
-            "default": "KZT",
-            "maxLength": 3,
-            "minLength": 3,
+            "default": "KGS",
             "title": "Currency",
             "type": "string"
           },
@@ -1070,7 +1068,7 @@
             "type": "boolean"
           },
           "price": {
-            "description": "In the smallest currency unit (tiyn for KZT)",
+            "description": "In the smallest currency unit (tyiyn for KGS)",
             "minimum": 0.0,
             "title": "Price",
             "type": "integer"
@@ -1110,9 +1108,7 @@
             "type": "string"
           },
           "currency": {
-            "default": "KZT",
-            "maxLength": 3,
-            "minLength": 3,
+            "default": "KGS",
             "title": "Currency",
             "type": "string"
           },
@@ -1151,7 +1147,7 @@
             "type": "boolean"
           },
           "price": {
-            "description": "In the smallest currency unit (tiyn for KZT)",
+            "description": "In the smallest currency unit (tyiyn for KGS)",
             "minimum": 0.0,
             "title": "Price",
             "type": "integer"
@@ -1202,8 +1198,6 @@
           "currency": {
             "anyOf": [
               {
-                "maxLength": 3,
-                "minLength": 3,
                 "type": "string"
               },
               {

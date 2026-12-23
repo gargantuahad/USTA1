@@ -1512,7 +1512,7 @@ export interface components {
         GigPackageCreate: {
             /**
              * Currency
-             * @default KZT
+             * @default KGS
              */
             currency?: string;
             /** Delivery Time Days */
@@ -1531,7 +1531,7 @@ export interface components {
             is_active?: boolean;
             /**
              * Price
-             * @description In the smallest currency unit (tiyn for KZT)
+             * @description In the smallest currency unit (tyiyn for KGS)
              */
             price: number;
             /**
@@ -1552,7 +1552,7 @@ export interface components {
             created_at: string;
             /**
              * Currency
-             * @default KZT
+             * @default KGS
              */
             currency?: string;
             /** Delivery Time Days */
@@ -1575,7 +1575,7 @@ export interface components {
             is_active?: boolean;
             /**
              * Price
-             * @description In the smallest currency unit (tiyn for KZT)
+             * @description In the smallest currency unit (tyiyn for KGS)
              */
             price: number;
             /**

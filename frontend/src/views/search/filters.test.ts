@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseFilters } from "./filters";
 
 describe("parseFilters", () => {
-  it("turns tenge into tiyn and keeps valid values", () => {
+  it("turns som into tyiyn and keeps valid values", () => {
     expect(parseFilters({ query: " лого ", min_price: "5000", max_price: "20 000", category_id: "3", sort_by: "price_asc", page: "2" })).toEqual({
       query: "лого",
       category_id: 3,

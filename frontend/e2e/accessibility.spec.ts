@@ -31,7 +31,7 @@ async function auditAll(page: Page, paths: string[]): Promise<void> {
 test("public pages", async ({ page }) => {
   await auditAll(page, [
     "/ru",
-    "/kk",
+    "/ky",
     "/en",
     "/ru/search",
     `/ru/search?query=${encodeURIComponent("логотип")}&sort=price_asc`,

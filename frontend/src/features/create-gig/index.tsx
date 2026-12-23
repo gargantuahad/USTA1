@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { api, unwrap, type Schemas } from "@/shared/api";
-import { useI18n } from "@/shared/i18n";
-import { parseMoney } from "@/shared/lib/money";
+import { fmt, useI18n } from "@/shared/i18n";
+import { currencyUnit, parseMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -25,9 +25,10 @@ export function splitList(text: string, separator: RegExp): string[] {
 }
 
 export function CreateGigForm() {
-  const { t, href } = useI18n();
+  const { t, href, lang } = useI18n();
   const router = useRouter();
   const f = t.seller.form;
+  const priceLabel = fmt(f.price, { currency: currencyUnit(lang) });
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: async () => unwrap(await api.GET("/api/v1/categories")),
@@ -46,7 +47,7 @@ export function CreateGigForm() {
     const parsed = packages.map((pkg) => ({ ...pkg, minor: parseMoney(pkg.price) }));
     const badPrice = parsed.find((pkg) => pkg.minor === null || pkg.minor <= 0);
     if (badPrice) {
-      setProblem(`${f.price}: ${badPrice.price || "—"}`);
+      setProblem(`${priceLabel}: ${badPrice.price || "—"}`);
       return;
     }
     create.mutate({
@@ -140,7 +141,7 @@ export function CreateGigForm() {
               <Textarea id={`pkg-${index}-description`} required maxLength={2000} value={pkg.description} onChange={(e) => setPackage(index, "description", e.target.value)} />
             </Field>
             <div className="grid grid-cols-3 gap-3">
-              <Field label={f.price} htmlFor={`pkg-${index}-price`}>
+              <Field label={priceLabel} htmlFor={`pkg-${index}-price`}>
                 <Input id={`pkg-${index}-price`} required inputMode="decimal" value={pkg.price} onChange={(e) => setPackage(index, "price", e.target.value)} />
               </Field>
               <Field label={f.deliveryDays} htmlFor={`pkg-${index}-days`}>

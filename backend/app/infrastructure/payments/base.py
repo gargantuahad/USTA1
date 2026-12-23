@@ -1,6 +1,6 @@
 """What the platform needs from a payment provider (PSP).
 
-To connect a real provider (for example one that supports KZT and split payouts), implement
+To connect a real provider (one that supports KGS and split payouts), implement
 `PaymentProvider` in a new module next to fake.py and register it in `get_payment_provider`.
 """
 

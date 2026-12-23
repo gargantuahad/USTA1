@@ -166,8 +166,8 @@ class GigPackage(BaseModel):
     type: Mapped[PackageType] = mapped_column(Enum(PackageType), nullable=False)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    price: Mapped[int] = mapped_column(Integer, nullable=False)  # smallest currency unit (tiyn for KZT)
-    currency: Mapped[str] = mapped_column(String(3), default="KZT", nullable=False)
+    price: Mapped[int] = mapped_column(Integer, nullable=False)  # smallest currency unit (tyiyn for KGS)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)  # settings.CURRENCY
     delivery_time_days: Mapped[int] = mapped_column(Integer, nullable=False)
     revisions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     features: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
@@ -202,7 +202,7 @@ class Order(BaseModel):
         Enum(EscrowStatus), default=EscrowStatus.NONE, nullable=False
     )
     amount: Mapped[int] = mapped_column(Integer, nullable=False)  # smallest currency unit
-    currency: Mapped[str] = mapped_column(String(3), default="KZT", nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)  # the package's
     platform_fee: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     seller_amount: Mapped[int] = mapped_column(Integer, nullable=False)
     requirements: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -145,7 +145,7 @@ async def test_webhook_security(client: AsyncClient, market: Market, db: AsyncSe
     order = await place_order(client, market, "pending_payment")
     checkout = (await client.post(f"{API}/orders/{order['id']}/checkout", headers=market.h["buyer"])).json()
     pid = payment_id(checkout)
-    good = fake.event("payment.succeeded", pid, amount=AMOUNT, currency="KZT")
+    good = fake.event("payment.succeeded", pid, amount=AMOUNT, currency=settings.CURRENCY)
 
     forged = await _post_event(client, good, secret="not-the-real-secret-at-all-0123456789")
     assert forged.status_code == 400
@@ -155,7 +155,7 @@ async def test_webhook_security(client: AsyncClient, market: Market, db: AsyncSe
     assert unsigned.status_code == 400
     assert (await client.post(f"{API}/payments/webhooks/other", json=good)).status_code == 404
 
-    wrong_amount = fake.event("payment.succeeded", pid, amount=1, currency="KZT")
+    wrong_amount = fake.event("payment.succeeded", pid, amount=1, currency=settings.CURRENCY)
     mismatch = await _post_event(client, wrong_amount)
     assert mismatch.json()["result"].startswith("error: amount mismatch")
     still = (await client.get(f"{API}/orders/{order['id']}", headers=market.h["buyer"])).json()
@@ -198,7 +198,8 @@ async def test_payment_after_expiry_is_refunded(
 
     # The buyer's bank confirms the payment anyway, after the order expired.
     late = await _post_event(
-        client, fake.event("payment.succeeded", payment_id(checkout), amount=AMOUNT, currency="KZT")
+        client,
+        fake.event("payment.succeeded", payment_id(checkout), amount=AMOUNT, currency=settings.CURRENCY),
     )
     assert late.json()["result"] == "refunding late payment"
     await _reconciles(db)
@@ -304,4 +305,4 @@ async def test_jobs_do_not_run_twice_at_once() -> None:
 @pytest.mark.parametrize("journal", [[("platform:provider", 100), ("platform:escrow", -99)]])
 async def test_unbalanced_journals_are_refused(db: AsyncSession, journal: list[tuple[str, int]]) -> None:
     with pytest.raises(ledger.UnbalancedJournal):
-        await ledger.post(db, journal, currency="KZT", description="bad")
+        await ledger.post(db, journal, currency=settings.CURRENCY, description="bad")

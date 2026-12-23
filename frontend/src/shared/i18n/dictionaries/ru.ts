@@ -1,7 +1,7 @@
 /** Russian: the source dictionary. Every other language must have exactly these keys. */
 const ru = {
   meta: {
-    title: "Usta — услуги фрилансеров в Казахстане",
+    title: "Usta — услуги фрилансеров в Кыргызстане",
     description: "Найдите исполнителя для дизайна, разработки, текстов и других задач. Оплата через безопасную сделку.",
   },
   nav: {
@@ -68,8 +68,8 @@ const ru = {
     query: "Поиск",
     category: "Категория",
     allCategories: "Все категории",
-    minPrice: "Цена от, ₸",
-    maxPrice: "Цена до, ₸",
+    minPrice: "Цена от, {currency}",
+    maxPrice: "Цена до, {currency}",
     deliveryDays: "Срок до, дней",
     minRating: "Рейтинг от",
     sort: "Сортировка",
@@ -256,7 +256,7 @@ const ru = {
       packages: "Пакеты",
       packageTitle: "Название пакета",
       packageDescription: "Что входит",
-      price: "Цена, ₸",
+      price: "Цена, {currency}",
       revisions: "Правок",
       addPackage: "Добавить пакет",
       removePackage: "Убрать пакет",
@@ -291,7 +291,7 @@ const ru = {
     outcomeRefund: "Вернуть деньги заказчику",
     outcomeRelease: "Выплатить исполнителю",
     outcomePartial: "Частичный возврат",
-    refundAmount: "Сумма возврата, ₸",
+    refundAmount: "Сумма возврата, {currency}",
     resolution: "Комментарий к решению",
     noDisputes: "Открытых споров нет",
     suspend: "Заблокировать",
