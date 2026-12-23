@@ -1,10 +1,12 @@
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import ledger
-from app.cli import create_admin
+from app.cli import check_books, create_admin
 from app.core.config import settings
+from app.domain.marketplace import EscrowStatus, Order
 from app.domain.payments import Refund
 from app.domain.user import User, UserRole
 from tests.conftest import GIG_PAYLOAD, Market, auth_headers, place_order
@@ -166,3 +168,20 @@ async def test_cli_creates_and_promotes_admins(db: AsyncSession) -> None:
 
     await create_user(db, "helper@example.com")
     assert "Promoted" in await create_admin("helper@example.com", "Helper", "unused-password-123")
+
+
+async def test_check_books_command(
+    client: AsyncClient, market: Market, db: AsyncSession, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The operator's check (also run by the restore drill) passes on healthy books and names the
+    problem when they disagree with the orders."""
+    await place_order(client, market)
+    assert await check_books()
+    assert "The books balance." in capsys.readouterr().out
+
+    order = await db.scalar(select(Order).where(Order.escrow_status == EscrowStatus.HELD).limit(1))
+    assert order is not None
+    order.amount += 100  # an order that no longer matches what the ledger holds for it
+    await db.commit()
+    assert not await check_books()
+    assert "PROBLEM: platform:escrow is" in capsys.readouterr().out

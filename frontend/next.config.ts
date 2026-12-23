@@ -14,6 +14,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // A self-contained server in .next/standalone for the Docker image (frontend/Dockerfile).
   output: "standalone",
+  experimental: {
+    // The /api/v1 proxy (src/proxy.ts) buffers request bodies up to this size and silently cuts
+    // off the rest. A little above the API's UPLOAD_MAX_BYTES (10 MB): an oversized upload then
+    // still arrives over the limit and is refused as too large (413), not as a damaged image.
+    // Raise both together.
+    proxyClientMaxBodySize: "11mb",
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

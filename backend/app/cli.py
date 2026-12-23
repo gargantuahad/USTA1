@@ -2,6 +2,7 @@
 
     venv/bin/python -m app.cli create-admin admin@example.com --name "Support"
     DEMO_PASSWORD=... venv/bin/python -m app.cli seed-demo     # local and test databases only
+    venv/bin/python -m app.cli check-books    # exit 1 if the ledger disagrees with itself or the orders
 
 The password is read from a prompt, or from the ADMIN_PASSWORD environment variable when there
 is no terminal (deploy scripts). Admin accounts can only be created this way, never via the API.
@@ -15,6 +16,7 @@ import sys
 
 from sqlalchemy import select
 
+from app.application.ledger import reconcile
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import async_session_maker, engine
@@ -135,6 +137,19 @@ def _read_password() -> str:
     return password
 
 
+async def check_books() -> bool:
+    """Print the ledger balances (in tyiyn) and every disagreement with orders, refunds and
+    payouts. The worker runs the same check daily; this is for incidents and restore drills."""
+    async with async_session_maker() as db:
+        report = await reconcile(db)
+    for name, amount in sorted(report.balances.items()):
+        print(f"{name:40} {amount:>16}")
+    for problem in report.problems:
+        print(f"PROBLEM: {problem}")
+    print("The books balance." if report.ok else f"{len(report.problems)} problem(s) in the books.")
+    return report.ok
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -142,7 +157,18 @@ def main(argv: list[str] | None = None) -> None:
     admin.add_argument("email")
     admin.add_argument("--name", default="Admin")
     commands.add_parser("seed-demo", help="demo users and gigs (never on staging or production)")
+    commands.add_parser("check-books", help="check the ledger against itself and the orders")
     args = parser.parse_args(argv)
+
+    if args.command == "check-books":
+
+        async def check() -> bool:
+            try:
+                return await check_books()
+            finally:
+                await engine.dispose()
+
+        sys.exit(0 if asyncio.run(check()) else 1)
 
     if args.command == "seed-demo":
         if settings.is_deployed:

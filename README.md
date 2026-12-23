@@ -1,6 +1,6 @@
 # Usta
 
-A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) The pilot launches in **Kyrgyzstan** (prices in som, Russian and Kyrgyz), followed by other CIS countries.
+A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging). The pilot launches in **Kyrgyzstan** (prices in som, Russian and Kyrgyz), followed by other CIS countries.
 
 > **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kyrgyz and English.
 
@@ -9,7 +9,19 @@ A freelance services marketplace (gigs, packages, orders with escrow, reviews, m
 | API | FastAPI, SQLAlchemy 2 (async), Alembic, PostgreSQL | [`backend/`](backend) |
 | Web | Next.js 16 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui | [`frontend/`](frontend) |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase and [ROADMAP.md](ROADMAP.md) for the audit and the plan to production.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase, [ROADMAP.md](ROADMAP.md) for the audit and the plan to production, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, releases, backups and capacity.
+
+## Everything at once, with Docker
+
+```bash
+docker compose up --build     # needs Docker Compose v2 ("docker compose", not docker-compose 1.x)
+```
+
+This builds the production images and starts PostgreSQL, Redis, the API, the background worker,
+the site and Mailpit (catches outgoing email): the site is on http://localhost:3000, the API docs
+on http://localhost:8000/docs, the mailbox on http://localhost:8025. Add demo data with
+`docker compose run --rm -e DEMO_PASSWORD=choose-one api python -m app.cli seed-demo`. To work on
+the code with live reload, run the parts directly as below.
 
 ## Prerequisites
 
@@ -123,17 +135,20 @@ backend/
     core/config.py      settings, read from backend/.env
     core/security.py    password hashing (argon2) and JWTs
     application/        business rules: order state machine, ledger, payments
-    infrastructure/     email and payment providers
+    infrastructure/     email, payment providers, file storage (local or S3)
     worker.py           background jobs
     db/                 engine, session, base model
   alembic/              migrations
   tests/                pytest suite (needs PostgreSQL)
   main.py               FastAPI app
-  scripts/              export_openapi.py (schema for the frontend's typed client)
+  scripts/              export_openapi.py (schema for the frontend's typed client), loadtest.py
 frontend/
   src/app/              Next.js routes (every page under [lang]/)
   src/views, widgets, features, entities, shared
                         Feature-Sliced Design layers (see frontend/README.md)
   e2e/                  Playwright browser tests
   openapi.json          the API schema the typed client is generated from
+ops/                    backup.sh and restore-drill.sh (see docs/DEPLOYMENT.md)
+docs/DEPLOYMENT.md      configuration, releases and rollback, backups, capacity
+docker-compose.yml      the whole stack locally, from the production images
 ```

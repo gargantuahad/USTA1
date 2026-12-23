@@ -160,3 +160,11 @@ def test_production_settings_are_checked() -> None:
 def test_local_settings_get_a_secret_key() -> None:
     local = Settings.model_validate({"SECRET_KEY": ""})
     assert len(local.SECRET_KEY) >= 32 and local.docs_enabled
+
+
+def test_redis_url() -> None:
+    assert Settings.model_validate({"REDIS_HOST": "cache"}).REDIS_URL == "redis://cache:6379/0"
+    managed = Settings.model_validate(
+        {"REDIS_HOST": "cache", "REDIS_PASSWORD": "p@ss/w:rd", "REDIS_TLS": True}
+    )
+    assert managed.REDIS_URL == "rediss://:p%40ss%2Fw%3Ard@cache:6379/0"

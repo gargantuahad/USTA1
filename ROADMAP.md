@@ -12,11 +12,11 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 | Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
 | Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
 | Order and escrow logic | 🟡 Checkout, signed webhooks, double-entry ledger, refunds, payouts, worker, daily reconciliation (Phase 3), all against a **fake provider**. No real money moves until a provider is connected | Pick a provider |
-| Frontend | 🟡 Whole marketplace UI in ru/ky/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens; unit, browser and accessibility tests in CI | Image upload (Phase 5), Kyrgyz review by a native speaker, translatable category names |
-| Tests / CI / deploy | 🟡 49 backend tests incl. an authorization matrix and the full state-machine table; CI with Postgres and Redis; no deploy yet | In progress |
-| Dependencies | 🟡 Backend pinned in `requirements*.txt`. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
+| Frontend | 🟡 Whole marketplace UI in ru/ky/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens, image upload; unit, browser and accessibility tests in CI | Kyrgyz review by a native speaker, translatable category names |
+| Tests / CI / deploy | 🟡 Docker images and a Compose stack; CI runs the browser tests against them. JSON logs, health checks, Sentry hooks, load test, backup and restore drill (Phase 5) | Choose hosting, then staging and production |
+| Dependencies | ✅ All pinned; `pip-audit`, `npm audit` and Dependabot in CI. One accepted Pillow advisory (unused code path, no fix released) | Done |
 
-**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → ~~fix security and the order state machine~~ (done) → integrate payments → build the frontend MVP → set up infrastructure → private beta.
+**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → ~~fix security and the order state machine~~ (done) → integrate payments (code done; provider to choose) → ~~build the frontend MVP~~ (done) → set up infrastructure (code done; hosting to choose) → private beta.
 
 **Rough effort:** about **3 to 5 months for one full-time developer** (details in each phase). The frontend and payments are the two largest pieces.
 
@@ -67,7 +67,7 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 | S6 | ✅ *Fixed in Phase 2.* 🔴 | `SECRET_KEY` defaults to a random value per process, so tokens break on every restart and are inconsistent across workers. Database credentials default to `postgres/postgres`. Both should be required settings. | [config.py:24](backend/app/core/config.py#L24) |
 | S7 | ✅ *Fixed: no endpoint returns another user's email (Phase 1); only admins see emails, through `/admin/users` (Phase 2).* *Earlier note: Still to do in Phase 2: decide what `/users/{id}` should show.* 🟠 | PII exposure: `GET /users/{id}` is public and returns email, status and `last_login_at`. Order, message and gig responses embed `UserResponse`, which includes the email. Listings fall back to showing the **email** as the seller name. This enables user enumeration and lets people move deals off the platform. | [users.py:85](backend/app/api/v1/endpoints/users.py#L85), [gigs.py:258](backend/app/api/v1/endpoints/gigs.py#L258) |
 | S8 | ✅ *Fixed in Phase 2.* 🟠 | No rate limiting or lockout on login, registration or messaging. The `RATE_LIMIT_*` settings exist but are not used. | `config.py` |
-| S9 | 🟡 *Phase 2: URLs must be https, without credentials, and can be limited to `MEDIA_ALLOWED_HOSTS`. A real upload pipeline is still Phase 5.* 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
+| S9 | ✅ *Phase 2: URLs must be https, without credentials, and can be limited to `MEDIA_ALLOWED_HOSTS`. Phase 5: uploads through the API (checked, re-encoded, metadata stripped), and our own upload URLs are accepted only from their uploader. Set `MEDIA_ALLOWED_HOSTS` before launch so outside links are refused.* 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
 | S10 | ✅ *Fixed in Phase 1.* 🟠 | Pagination has no upper bound (`limit=10_000_000` is accepted) on orders, messages and gig search. `MAX_LIMIT` is defined but never used. Request lists such as tags and FAQ are also unbounded. | [schemas/order.py:119](backend/app/schemas/order.py#L119), [schemas/message.py:49](backend/app/schemas/message.py#L49) |
 | S11 | ✅ *Fixed in Phase 4: `next@16.5.3`, unused packages removed, `npm audit` reports 0.* 🟠 | Frontend dependencies: `npm audit` reports 27 advisories (3 critical, 16 high). This includes **`next@16.2.11` itself** (RCE advisories in image optimization). Most of the rest come from the `shadcn` CLI being listed as a *runtime* dependency. | `frontend/package.json` |
 | S12 | ✅ *Fixed in Phase 1.* 🟡 | The seller's reply to a review is sent as a query parameter, so it ends up in access logs. Review edits change `rating` without recomputing the aggregates. | [reviews.py:283](backend/app/api/v1/endpoints/reviews.py#L283) |
@@ -211,7 +211,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 2. [x] Gig page with packages, reviews, seller, favorites; unpublished gigs previewable by their seller and admins.
 3. [x] Checkout and return: order → provider checkout (fake provider page for now) → order page that waits for the webhook.
 4. [x] Order page: status, payment, deliver, revision, accept, cancel, dispute, chat (polling), review.
-5. [x] Seller: create gig (images as links for now), my gigs with submit/pause/resume, earnings and payouts. *Image upload via presigned URLs needs object storage: Phase 5.*
+5. [x] Seller: create gig with image upload (Phase 5), my gigs with submit/pause/resume, earnings and payouts.
 6. [x] Buyer: orders, favorites. Notifications for everyone, with an unread badge.
 7. [x] Admin: moderation queue, disputes (refund, release, partial refund), users (suspend, reactivate), finance (books reconciliation, failed refund retries).
 
@@ -221,23 +221,29 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] Metadata per page, canonical and language alternates, Open Graph for gig pages, live sitemap, robots.txt (indexing only when `ALLOW_INDEXING=true`).
 - [x] Accessibility: the browser tests run axe (WCAG 2.2 A and AA plus best practices) on every screen, in every language and on a phone viewport; nothing is exempted. Fixed on the way: contrast, unnamed controls, heading order, label/text mismatches.
 - [x] Lighthouse budget in CI for the public pages (median of 3 runs): performance ≥ 80, accessibility, best practices and SEO ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 300 ms. Locally they score 89–100 on performance and 100 on the rest.
-- [x] Content-Security-Policy with a fresh nonce per page (`frontend/src/shared/lib/csp.ts`): no inline or third-party scripts, no framing. The browser tests fail on any CSP violation and check that injected markup cannot run script. *Send violation reports to Sentry once Phase 5 sets it up.*
+- [x] Content-Security-Policy with a fresh nonce per page (`frontend/src/shared/lib/csp.ts`): no inline or third-party scripts, no framing. The browser tests fail on any CSP violation and check that injected markup cannot run script. *Violation reports to Sentry: still to do (Phase 5 list).*
 - [x] Found by the browser tests: behind the web app's `/api/v1` proxy, the API saw one address for all users, so everyone shared one rate-limit bucket. The API now trusts `X-Forwarded-For` only from `TRUSTED_PROXIES`.
 
-**Exit:** ✅ the end-to-end happy path, the accessibility audit and the Lighthouse budget pass in CI. Outstanding: run them against staging once Phase 5 creates one, a native speaker's review of the Kyrgyz text, translatable category names, and image upload (Phase 5).
+**Exit:** ✅ the end-to-end happy path, the accessibility audit and the Lighthouse budget pass in CI. Outstanding: run them against staging once there is one, a native speaker's review of the Kyrgyz text, and translatable category names.
 
-### Phase 5: Production infrastructure (1–2 weeks)
+### Phase 5: Production infrastructure ✅ code done 2026-12-24 (hosting, staging and production still to do)
 
-- [ ] Dockerfiles for the API and frontend, and `docker-compose.yml` for local development (Postgres, Redis, Mailpit, MinIO).
-- [ ] Hosting: managed Postgres with point-in-time recovery and daily backups, **with a restore drill done at least once**; managed Redis; object storage with a CDN. Check data-residency constraints (Phase 3).
-- [ ] Staging and production environments. Secrets in a secret manager, never in the repo.
-- [ ] CD: build → migrate (`alembic upgrade head` as a release step) → deploy, with rollback documented.
-- [ ] Client addresses: the load balancer must append the visitor's address to `X-Forwarded-For`, and the API's `TRUSTED_PROXIES` must list exactly the load balancer and web app servers (their private network). Wrong either way, and rate limits either lump all users together or can be dodged.
-- [ ] Observability: structured JSON logs with request IDs, Sentry (backend and frontend), metrics (latency, error rate, queue depth, payment webhook failures), uptime checks. `/health` for liveness and `/ready` that checks the database and Redis.
-- [ ] Load-test search, the gig page and checkout to the launch target, and tune the database pool and indexes.
-- [ ] Dependency scanning (Dependabot or Renovate, `pip-audit`, `npm audit`) in CI.
+Everything that does not depend on the hosting choice is done; [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) is the runbook.
 
-**Exit:** staging matches production. A backup restore and a rollback have each been performed once.
+- [x] Dockerfiles for the API (also the worker and migrations) and the site (Next.js standalone), non-root, release tag baked in. `docker-compose.yml` runs the whole stack locally (Postgres, Redis, Mailpit, migrations, API, worker, site), and CI runs the browser tests and Lighthouse against exactly those images.
+- [x] Observability: JSON logs with request IDs (taken from the proxy or generated, returned in `X-Request-ID`), one line per request with route template and duration, no query strings or bodies. `/health` (liveness, release) and `/ready` (database and Redis). Sentry for the API and the worker, with personal data kept out (tested).
+- [x] Image upload: the API checks, re-encodes and strips images (GPS positions in phone photos included) and stores them locally or in any S3-compatible bucket. Uploads go through the API instead of presigned URLs, so nothing unchecked is ever served. The worker deletes unused uploads.
+- [x] Dependency scanning: `pip-audit` and `npm audit` fail CI; Dependabot for pip, npm, Docker and Actions.
+- [x] Load test (`backend/scripts/loadtest.py`, also a short run in CI). It found and fixed: password hashing blocking the event loop, search reading every gig (trigram indexes), and page views reshuffling sellers' gig lists. Four API processes serve 50 simulated users within target (search p95 60 ms, checkout 324 ms); details in the runbook.
+- [x] Database pool configurable per process; Redis password and TLS for managed Redis.
+- [x] Backups: `ops/backup.sh`, and `ops/restore-drill.sh`, which restores into a scratch database, migrates it, checks the books and cleans up (rehearsed on a test database, failure cases included).
+- [x] Release, rollback (previous image, never `alembic downgrade`; expand/contract migrations) and client-address rules documented.
+- [ ] **Hosting** (owner's decision): managed Postgres with point-in-time recovery, Redis, object storage with a CDN or one server with a volume, email, Sentry account. Check data-residency rules first (Phase 3).
+- [ ] Staging and production environments, secrets in a secret store, CD (build → migrate → deploy) on the chosen host.
+- [ ] Alerts: `/ready`, 5xx rate, latency, worker errors, books reconciliation; an outside uptime check.
+- [ ] Frontend errors and CSP violation reports to Sentry; metrics beyond logs (queue depth, webhook failures).
+
+**Exit:** staging matches production. A backup restore and a rollback have each been performed once **on the real hosting** (the drill script is ready).
 
 ### Phase 6: Launch readiness (1–2 weeks)
 
@@ -246,13 +252,15 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [ ] Trust and safety: report buttons, keyword filters for contact-info leakage in messages, admin audit log.
 - [ ] Support channel, status page, product analytics (privacy-respecting).
 - [ ] Final security review: re-run the authorization matrix, an external pen test if budget allows, and secret rotation.
+- [ ] Login limits per account for failed passwords, with a looser per-address limit: mobile carriers put many customers behind one address (carrier NAT).
+- [ ] Rerun the load test on the production servers and set `WEB_CONCURRENCY` and the pool sizes from it.
 
 **Go-live checklist:** zero open 🔴 findings · CI green · backups verified · on-call alerts reach a human · legal pages live · PSP in live mode.
 
 ### After launch
 
 - Real-time messaging (WebSockets) and pre-order inquiries (M9).
-- Better search (Meilisearch or OpenSearch) once Postgres full-text search stops being enough.
+- Better search (Meilisearch or OpenSearch) once Postgres trigram search stops being enough. Past about 20,000 gigs, store each gig's lowest price on the gig for the price sort.
 - Seller levels and response-time metrics, computed by scheduled jobs.
 - Promotions, coupons, seller analytics, a mobile-friendly PWA.
 - More CIS countries: at first one deployment per country (its `CURRENCY`, languages, payment provider and legal pages); shared accounts and multi-currency payouts only once there is demand.

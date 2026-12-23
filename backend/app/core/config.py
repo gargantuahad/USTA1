@@ -1,6 +1,7 @@
 import ipaddress
 import secrets
 from typing import Annotated, Any, Literal, Self
+from urllib.parse import quote
 
 from pydantic import AnyHttpUrl, BeforeValidator, Field, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -105,11 +106,15 @@ class Settings(BaseSettings):
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
     REDIS_DB: int = 0
+    # Managed Redis usually needs a password, and often TLS.
+    REDIS_PASSWORD: str = ""
+    REDIS_TLS: bool = False
 
-    @computed_field  # type: ignore[prop-decorator]
     @property
     def REDIS_URL(self) -> str:
-        return f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+        scheme = "rediss" if self.REDIS_TLS else "redis"
+        auth = f":{quote(self.REDIS_PASSWORD, safe='')}@" if self.REDIS_PASSWORD else ""
+        return f"{scheme}://{auth}{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
     # Hosts that image, video and attachment URLs may point to (your CDN or storage bucket).
     # Empty allows any https host; set it before launch so users cannot embed arbitrary links.
