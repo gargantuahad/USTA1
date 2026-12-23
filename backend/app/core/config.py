@@ -72,6 +72,14 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "usta_marketplace"
+    # Connections each API or worker process keeps open, and how many more it may open under
+    # load. Every process has its own pool (the API runs WEB_CONCURRENCY processes): processes x
+    # (size + overflow) must stay below the server's max_connections (100 by default), with
+    # room left for migrations and psql.
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=100)
+    # Seconds a request waits for a free connection before failing with an error.
+    DB_POOL_TIMEOUT: float = Field(default=10.0, gt=0, le=60)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

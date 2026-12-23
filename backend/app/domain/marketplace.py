@@ -142,6 +142,17 @@ class Gig(BaseModel):
         Index("ix_gigs_status", "status"),
         Index("ix_gigs_rating", "rating"),
         Index("ix_gigs_tags", "tags", postgresql_using="gin"),
+        # Search runs ILIKE '%word%' on title and description: trigram indexes (pg_trgm) answer
+        # that without reading every gig. Cyrillic needs a UTF-8 database locale, not "C".
+        Index(
+            "ix_gigs_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}
+        ),
+        Index(
+            "ix_gigs_description_trgm",
+            "description",
+            postgresql_using="gin",
+            postgresql_ops={"description": "gin_trgm_ops"},
+        ),
         CheckConstraint("rating >= 0 AND rating <= 5", name="ck_gigs_rating_range"),
         CheckConstraint("delivery_time_days > 0", name="ck_gigs_delivery_positive"),
     )

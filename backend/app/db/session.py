@@ -14,8 +14,13 @@ engine = create_async_engine(
     settings.SQLALCHEMY_DATABASE_URI,
     echo=settings.DEBUG,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=settings.DB_POOL_SIZE,
+    max_overflow=settings.DB_MAX_OVERFLOW,
+    pool_timeout=settings.DB_POOL_TIMEOUT,
+    # Postgres's default random_page_cost (4) assumes spinning disks. With it, the planner reads
+    # every gig rather than use the search indexes whenever a word is common. 1.1 is the usual
+    # value for SSDs, which any server this runs on has. Harmless if the server already sets it.
+    connect_args={"server_settings": {"random_page_cost": "1.1"}},
 )
 
 async_session_maker = async_sessionmaker(

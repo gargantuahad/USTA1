@@ -16,7 +16,7 @@ from app.application.auth_tokens import (
     rotate_refresh_token,
 )
 from app.core.config import settings
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import create_access_token, hash_password, hash_password_async, verify_password_async
 from app.domain.user import Profile, TokenPurpose, User, UserStatus
 from app.infrastructure.email import Email, EmailSender, get_email_sender, send_safely
 from app.schemas.user import (
@@ -100,7 +100,7 @@ async def register(user_data: RegisterRequest, db: DbSession, tasks: BackgroundT
 
     user = User(
         email=email,
-        password_hash=hash_password(user_data.password),
+        password_hash=await hash_password_async(user_data.password),
         role=user_data.role,
         status=UserStatus.PENDING_VERIFICATION,
         is_verified=False,
@@ -182,7 +182,7 @@ async def reset_password(body: ResetPasswordRequest, db: DbSession) -> Message:
         user = await consume_user_token(db, body.token, TokenPurpose.RESET_PASSWORD)
     except TokenError:
         raise HTTPException(status_code=400, detail="Invalid or expired link") from None
-    user.password_hash = hash_password(body.new_password)
+    user.password_hash = await hash_password_async(body.new_password)
     # Receiving the email proves ownership of the address.
     user.is_verified = True
     if user.status == UserStatus.PENDING_VERIFICATION:
@@ -203,7 +203,7 @@ async def login(
     db: DbSession,
 ) -> Token:
     user = await _find_user_by_email(db, form_data.username)
-    password_ok = verify_password(form_data.password, user.password_hash if user else _DUMMY_HASH)
+    password_ok = await verify_password_async(form_data.password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -265,9 +265,9 @@ async def logout(response: Response, request: Request, db: DbSession) -> Message
 async def change_password(
     body: ChangePasswordRequest, response: Response, current_user: CurrentUser, db: DbSession
 ) -> Token:
-    if not verify_password(body.current_password, current_user.password_hash):
+    if not await verify_password_async(body.current_password, current_user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
-    current_user.password_hash = hash_password(body.new_password)
+    current_user.password_hash = await hash_password_async(body.new_password)
     # Sign out every other device; this one gets a fresh session.
     await revoke_all_refresh_tokens(db, current_user.id)
     _set_refresh_cookie(response, await issue_refresh_token(db, current_user.id))

@@ -1,3 +1,4 @@
+import threading
 from datetime import timedelta
 
 import jwt
@@ -6,6 +7,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import security
 from app.core.config import settings
 from app.core.security import ALGORITHM
 from app.domain.user import RefreshToken, UserRole, UserStatus, UserToken
@@ -264,3 +266,21 @@ async def test_login_is_rate_limited(client: AsyncClient, db: AsyncSession) -> N
     codes = [await login(client, "user@example.com", "wrong") for _ in range(11)]
     assert codes[:10] == [401] * 10
     assert codes[10] == 429
+
+
+async def test_passwords_are_checked_off_the_event_loop(
+    client: AsyncClient, db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Argon2 spends tens of milliseconds of CPU per check. On the event loop that would stall
+    every other request in the process, so it runs in a worker thread."""
+    threads: list[threading.Thread] = []
+    check = security.verify_password
+
+    def spy(password: str, hashed: str) -> bool:
+        threads.append(threading.current_thread())
+        return check(password, hashed)
+
+    monkeypatch.setattr(security, "verify_password", spy)
+    await create_user(db, "threads@example.com")
+    await auth_headers(client, "threads@example.com")
+    assert threads and threading.main_thread() not in threads

@@ -69,7 +69,10 @@ services:
   api:
     build: *api-build
     image: usta-api
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # API processes. One per CPU core in production; see docs/DEPLOYMENT.md.
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     volumes:
       - media:/app/media
     ports:

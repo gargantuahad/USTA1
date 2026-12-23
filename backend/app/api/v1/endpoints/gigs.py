@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import Select, delete, exists, func, or_, select, update
+from sqlalchemy import Select, delete, exists, func, or_, select, text, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
@@ -211,12 +211,15 @@ async def get_gig(gig_id: int, db: DbSession, viewer: OptionalUser) -> Gig:
     if viewer is not None and viewer.id == gig.seller_id:
         return await load_gig_detail(db, gig_id)  # sellers do not inflate their own views
 
-    # Count the view with an atomic UPDATE, then reload. (The reload uses populate_existing,
-    # so updated_at is fresh without a lazy load.)
+    # Count the view with an atomic UPDATE, then reload (populate_existing refreshes
+    # views_count). A view is not an edit, so updated_at stays: it orders the seller's list.
+    # Losing the last few views in a crash is fine, so this commit does not wait for the disk,
+    # and the row lock is not held through a flush when many people open the same gig.
+    await db.execute(text("SET LOCAL synchronous_commit TO OFF"))
     counted = await db.execute(
         update(Gig)
         .where(Gig.id == gig_id, Gig.status == GigStatus.ACTIVE)
-        .values(views_count=Gig.views_count + 1)
+        .values(views_count=Gig.views_count + 1, updated_at=Gig.updated_at)
         .returning(Gig.id)
     )
     if counted.scalar_one_or_none() is None:

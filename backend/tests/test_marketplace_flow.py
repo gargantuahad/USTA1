@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.domain.marketplace import Notification
+from app.domain.marketplace import Gig, Notification
 from app.domain.user import UserRole
 from tests.conftest import auth_headers, create_user, payment_id
 
@@ -123,12 +123,15 @@ async def test_gig_page_search_and_public_profile(client: AsyncClient, db: Async
         "seller_level": 0,
     }
 
+    last_edit = await db.scalar(select(Gig.updated_at).where(Gig.id == gig["id"]))
     page = await client.get(f"{API}/gigs/{gig['id']}")
     assert page.status_code == 200, page.text
     assert page.json()["faq"][0]["question"] == "Do I get source files?"
     assert page.json()["views_count"] == 1
     again = await client.get(f"{API}/gigs/{gig['id']}")
     assert again.json()["views_count"] == 2
+    # A view is not an edit: the seller's list is ordered by updated_at.
+    assert await db.scalar(select(Gig.updated_at).where(Gig.id == gig["id"])) == last_edit
 
     searches: list[dict[str, Any]] = [
         {"query": "logo"},

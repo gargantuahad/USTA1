@@ -1,5 +1,6 @@
 """Password hashing, access tokens (JWT) and opaque random tokens."""
 
+import asyncio
 import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -20,6 +21,19 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hashed: str) -> bool:
     return password_hash.verify(password, hashed)
+
+
+# Argon2 spends tens of milliseconds of CPU per password on purpose. On the event loop that
+# would stall every other request in the process, so request handlers use these, which hash in
+# a worker thread (the argon2 bindings release the GIL).
+
+
+async def hash_password_async(password: str) -> str:
+    return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password: str, hashed: str) -> bool:
+    return await asyncio.to_thread(verify_password, password, hashed)
 
 
 def create_access_token(user_id: int, role: str) -> str:

@@ -76,6 +76,18 @@ jobs:
         run: pytest -q tests/test_auth.py -k rate_limited
         env:
           RATE_LIMIT_BACKEND: redis
+      - name: Load test script still works (a short, light run; real runs are by hand)
+        env:
+          POSTGRES_DB: usta_load
+          RATE_LIMIT_ENABLED: "false"
+          LOG_LEVEL: WARNING
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE usta_load"
+          alembic upgrade head
+          python -m scripts.loadtest seed --gigs 300
+          uvicorn main:app --port 8030 --no-access-log &
+          timeout 30 sh -c 'until curl -sf http://localhost:8030/ready; do sleep 1; done'
+          python -m scripts.loadtest run --base-url http://localhost:8030 --users 5 --duration 15 --ramp 2 --errors-only
       - name: OpenAPI schema for the frontend is up to date
         run: |
           python -m scripts.export_openapi
