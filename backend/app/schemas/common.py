@@ -9,7 +9,11 @@ T = TypeVar("T")
 
 
 def _check_media_url(url: str) -> str:
-    """Only https links to allowed hosts. Blocks javascript:, data:, plain http and lookalikes."""
+    """Only https links to allowed hosts. Blocks javascript:, data:, plain http and lookalikes.
+    Our own uploads (settings.media_base_url) are always allowed; who may attach them is checked
+    by the endpoints (app/api/v1/endpoints/media.py)."""
+    if url.startswith(f"{settings.media_base_url}/") and "/../" not in url:
+        return url
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     local = not settings.is_deployed and parts.scheme == "http" and host in ("localhost", "127.0.0.1")

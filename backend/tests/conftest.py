@@ -7,6 +7,10 @@ POSTGRES_DB, so the tests can never truncate a development database by accident.
 import os
 
 os.environ["POSTGRES_DB"] = os.environ.get("TEST_POSTGRES_DB", "usta_test")
+# Uploads go to a fresh temporary directory, never to backend/media.
+import tempfile
+
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="usta-test-media-")
 
 import re
 from collections.abc import AsyncIterator, Iterator

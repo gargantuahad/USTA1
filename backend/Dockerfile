@@ -27,6 +27,10 @@ COPY app ./app
 ARG RELEASE=dev
 ENV RELEASE=$RELEASE
 
+# Uploaded images when MEDIA_STORAGE=local; mount a volume here (docker-compose.yml does).
+RUN mkdir /app/media && chown usta /app/media
+ENV MEDIA_DIR=/app/media
+
 USER usta
 EXPOSE 8000
 # Client addresses come from X-Forwarded-For only via TRUSTED_PROXIES (main.py), so uvicorn's

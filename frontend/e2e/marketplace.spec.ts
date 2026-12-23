@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { ADMIN, ADMIN_PASSWORD, BUYER, HAVE_ACCOUNTS, orderAndPay, PASSWORD, SELLER, signIn } from "./support";
+import { ADMIN, ADMIN_PASSWORD, BUYER, HAVE_ACCOUNTS, orderAndPay, PASSWORD, pngImage, SELLER, signIn } from "./support";
 
 /** The marketplace happy path through the real UI, API and fake payment provider:
  * buy -> pay -> deliver -> accept -> review, then a new gig through moderation and a dispute.
@@ -69,6 +69,8 @@ test("the seller sees the earnings and publishes a new gig", async ({ browser })
   await page.getByLabel("Название пакета").fill("Эскиз");
   await page.getByLabel("Что входит").fill("Один эскиз");
   await page.getByLabel("Цена, сом").fill("8000");
+  await page.locator("#gig-images").setInputFiles({ name: "illustration.png", mimeType: "image/png", buffer: pngImage() });
+  await expect(page.getByRole("img", { name: "Изображение 1" })).toBeVisible();
   await page.getByRole("button", { name: "Сохранить черновик" }).click();
 
   await expect(page).toHaveURL(/\/ru\/seller\/gigs\?created=1$/);
@@ -90,7 +92,13 @@ test("the admin approves the gig and the books balance", async ({ browser }) => 
   await expect(page.getByText(SELLER)).toBeVisible();
 
   await page.goto(`/ru/search?query=${encodeURIComponent("иллюстрацию")}`);
-  await expect(page.getByRole("link", { name: new RegExp(gigTitle) })).toBeVisible();
+  const card = page.getByRole("link", { name: new RegExp(gigTitle) });
+  await expect(card).toBeVisible();
+  // The uploaded picture is the cover, served from our own storage.
+  await card.click();
+  const cover = page.locator('main img[src*="/api/v1/media/images/"]').first();
+  await expect(cover).toBeVisible();
+  expect(await cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
 });
 
 test("a dispute ends in a partial refund", async ({ browser }) => {

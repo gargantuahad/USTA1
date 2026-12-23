@@ -109,10 +109,21 @@ class Settings(BaseSettings):
     # Serve /docs and the OpenAPI schema. Off by default in staging and production.
     ENABLE_DOCS: bool | None = None
 
-    # File Upload
-    UPLOAD_DIR: str = "uploads"
-    MAX_FILE_SIZE: int = 10 * 1024 * 1024  # 10MB
-    ALLOWED_EXTENSIONS: set[str] = {"jpg", "jpeg", "png", "webp", "gif"}
+    # Uploaded images (app/application/media.py). "local" keeps them in MEDIA_DIR and the API serves
+    # them at /api/v1/media (one server, or a shared volume); "s3" puts them in S3_BUCKET on any
+    # S3-compatible storage, credentials from the usual AWS_* variables or the machine's role.
+    MEDIA_STORAGE: Literal["local", "s3"] = "local"
+    MEDIA_DIR: str = "media"
+    # Where uploaded files are publicly reachable: the CDN or bucket address for "s3". Default for
+    # "local": FRONTEND_URL + /api/v1/media, through the web app's proxy.
+    MEDIA_PUBLIC_URL: str | None = None
+    S3_BUCKET: str | None = None
+    S3_ENDPOINT_URL: str | None = None
+    S3_REGION: str | None = None
+    # Largest upload accepted, before processing. Images are stored at most IMAGE_MAX_SIDE pixels
+    # on their longer side.
+    UPLOAD_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
+    IMAGE_MAX_SIDE: int = Field(default=1600, ge=200, le=4000)
 
     # Rate limiting. "memory" counts per process (fine for one worker); use "redis" when the
     # API runs as several processes or machines so they share the counters.
@@ -146,6 +157,11 @@ class Settings(BaseSettings):
     @property
     def docs_enabled(self) -> bool:
         return self.ENABLE_DOCS if self.ENABLE_DOCS is not None else not self.is_deployed
+
+    @property
+    def media_base_url(self) -> str:
+        default = f"{self.FRONTEND_URL.rstrip('/')}{self.API_V1_STR}/media"
+        return (self.MEDIA_PUBLIC_URL or default).rstrip("/")
 
     @property
     def log_format(self) -> Literal["text", "json"]:
@@ -186,6 +202,10 @@ class Settings(BaseSettings):
             problems.append("SMTP_HOST must be set so verification emails are sent")
         if len(self.PAYMENT_WEBHOOK_SECRET) < 32:
             problems.append("PAYMENT_WEBHOOK_SECRET must be set to at least 32 characters")
+        if self.MEDIA_STORAGE == "s3" and not (self.S3_BUCKET and self.MEDIA_PUBLIC_URL):
+            problems.append("MEDIA_STORAGE=s3 needs S3_BUCKET and MEDIA_PUBLIC_URL")
+        if not self.media_base_url.startswith("https://"):
+            problems.append("uploaded media must be served over https (MEDIA_PUBLIC_URL or FRONTEND_URL)")
         if self.ENVIRONMENT == "production" and self.PAYMENT_PROVIDER == "fake":
             problems.append("PAYMENT_PROVIDER cannot be 'fake' in production")
         if problems:

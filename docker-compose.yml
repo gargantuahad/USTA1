@@ -70,6 +70,8 @@ services:
     build: *api-build
     image: usta-api
     environment: *api-env
+    volumes:
+      - media:/app/media
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -87,6 +89,8 @@ services:
     image: usta-api
     command: ["python", "-m", "app.worker"]
     environment: *api-env
+    volumes:
+      - media:/app/media  # the worker deletes unused uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -106,3 +110,4 @@ services:
 
 volumes:
   db:
+  media:

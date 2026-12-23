@@ -1,3 +1,5 @@
+import { crc32, deflateSync } from "node:zlib";
+
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 /** The seed-demo accounts. Their passwords come from the environment, never from the repo. */
@@ -7,6 +9,25 @@ export const BUYER = "buyer@demo.usta.kg";
 export const SELLER = "seller@demo.usta.kg";
 export const ADMIN = "admin@demo.usta.kg";
 export const HAVE_ACCOUNTS = Boolean(PASSWORD && ADMIN_PASSWORD);
+
+/** A real PNG file of one colour, for upload tests. */
+export function pngImage(width = 320, height = 240): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([30, 120, 200]))]);
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
+}
 
 /** Collect Content-Security-Policy violations in every page of the context, so a test can
  * assert that the policy blocked nothing the site needs. */

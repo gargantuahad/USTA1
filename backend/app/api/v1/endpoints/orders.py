@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.rate_limit import user_rate_limit
+from app.api.v1.endpoints.media import require_own_media
 from app.api.v1.serializers import display_name
 from app.application import orders as order_service
 from app.application import payments as payment_service
@@ -257,6 +258,7 @@ async def checkout(order_id: int, current_user: CurrentUser, db: DbSession, prov
 async def deliver_order(
     order_id: int, body: OrderDeliveryRequest, current_user: CurrentUser, db: DbSession
 ) -> Order:
+    await require_own_media(db, current_user.id, body.attachments)
     order = await _locked(db, order_id, current_user)
     try:
         order_service.deliver(db, order, current_user, body.delivery_message, body.attachments)
@@ -281,6 +283,7 @@ async def approve_order(order_id: int, current_user: CurrentUser, db: DbSession)
 async def request_revision(
     order_id: int, body: OrderRevisionRequest, current_user: CurrentUser, db: DbSession
 ) -> Order:
+    await require_own_media(db, current_user.id, body.attachments)
     order = await _locked(db, order_id, current_user)
     try:
         order_service.request_revision(db, order, current_user, body.revision_message, body.attachments)

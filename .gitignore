@@ -36,3 +36,6 @@ Thumbs.db
 # Playwright
 frontend/test-results/
 frontend/playwright-report/
+
+# Uploaded files in local development (MEDIA_STORAGE=local)
+backend/media/

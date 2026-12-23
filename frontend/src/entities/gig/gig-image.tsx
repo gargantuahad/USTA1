@@ -2,9 +2,9 @@ import { ImageIcon } from "lucide-react";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Gig images are links sellers provide (hosts allowed by the API's MEDIA_ALLOWED_HOSTS), so a
- * plain lazy <img>: next/image would need every host listed at build time.
- * TODO(phase 5): serve uploads from our own storage/CDN and switch to next/image. */
+/** A plain lazy <img>. Uploads are already sized down and stored as WebP by the API, and older
+ * gigs may link to other hosts (MEDIA_ALLOWED_HOSTS), which next/image would need listed at
+ * build time. */
 export function GigImage({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
   if (!src) {
     return (

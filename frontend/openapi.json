@@ -1731,6 +1731,34 @@
         "title": "MarkedRead",
         "type": "object"
       },
+      "MediaFileResponse": {
+        "properties": {
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "width",
+          "height"
+        ],
+        "title": "MediaFileResponse",
+        "type": "object"
+      },
       "Message": {
         "properties": {
           "message": {
@@ -5879,6 +5907,44 @@
         "summary": "Update Gig Status",
         "tags": [
           "gigs"
+        ]
+      }
+    },
+    "/api/v1/media/images": {
+      "post": {
+        "operationId": "upload_image_api_v1_media_images_post",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The image file itself (JPEG, PNG, WebP or GIF), not a multipart form.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Upload Image",
+        "tags": [
+          "media"
         ]
       }
     },

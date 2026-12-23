@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from app.api.deps import CurrentUser, DbSession, OptionalUser, SellerUser
+from app.api.v1.endpoints.media import require_own_media
 from app.api.v1.serializers import gig_list_item, gig_list_options
 from app.domain.marketplace import Category, Gig, GigImage, GigPackage, GigStatus, Order
 from app.domain.user import Profile, User, UserRole
@@ -88,6 +89,7 @@ async def create_gig(gig_data: GigCreate, current_user: SellerUser, db: DbSessio
     package_types = [p.type for p in gig_data.packages]
     if len(set(package_types)) != len(package_types):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Duplicate package type")
+    await require_own_media(db, current_user.id, [*gig_data.images, gig_data.video_url])
 
     gig = Gig(
         **gig_data.model_dump(exclude={"packages", "images", "faq"}),
@@ -226,6 +228,8 @@ async def get_gig(gig_id: int, db: DbSession, viewer: OptionalUser) -> Gig:
 @router.patch("/{gig_id}", response_model=GigResponse)
 async def update_gig(gig_id: int, gig_data: GigUpdate, current_user: CurrentUser, db: DbSession) -> Gig:
     gig = await _get_owned_gig(db, gig_id, current_user)
+    # An admin editing a seller's gig may keep the seller's own uploads.
+    await require_own_media(db, gig.seller_id, [*(gig_data.images or []), gig_data.video_url])
     data = gig_data.model_dump(exclude_unset=True, exclude={"images", "faq"})
     if "category_id" in data:
         await _ensure_category(db, data["category_id"])

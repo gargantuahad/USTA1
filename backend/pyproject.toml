@@ -26,7 +26,7 @@ plugins = ["pydantic.mypy"]
 files = ["app", "main.py", "scripts", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["asyncpg"]
+module = ["asyncpg", "boto3", "botocore.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

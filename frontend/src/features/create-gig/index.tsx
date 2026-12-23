@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ImageUploader, MAX_UPLOAD_MB } from "@/entities/media";
 import { api, unwrap, type Schemas } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
 import { currencyUnit, parseMoney } from "@/shared/lib/money";
@@ -33,7 +34,8 @@ export function CreateGigForm() {
     queryKey: ["categories"],
     queryFn: async () => unwrap(await api.GET("/api/v1/categories")),
   });
-  const [form, setForm] = useState({ title: "", short: "", description: "", category: "", days: "3", tags: "", images: "", requirements: "" });
+  const [form, setForm] = useState({ title: "", short: "", description: "", category: "", days: "3", tags: "", requirements: "" });
+  const [images, setImages] = useState<string[]>([]);
   const [packages, setPackages] = useState<PackageDraft[]>([emptyPackage("basic")]);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export function CreateGigForm() {
       category_id: Number(form.category),
       delivery_time_days: Number(form.days),
       tags: splitList(form.tags, /,/).slice(0, 10),
-      images: splitList(form.images, /\n/).slice(0, 8),
+      images,
       requirements: form.requirements.trim() || null,
       packages: parsed.map((pkg) => ({
         type: pkg.type,
@@ -112,8 +114,8 @@ export function CreateGigForm() {
         <Field label={f.tags} htmlFor="gig-tags" hint={f.tagsHint}>
           <Input id="gig-tags" value={form.tags} onChange={set("tags")} />
         </Field>
-        <Field label={`${f.images} (${t.common.optional})`} htmlFor="gig-images" hint={f.imagesHint}>
-          <Textarea id="gig-images" rows={3} value={form.images} onChange={set("images")} placeholder="https://" />
+        <Field label={`${f.images} (${t.common.optional})`} htmlFor="gig-images" hint={fmt(f.imagesHint, { max: 8, size: MAX_UPLOAD_MB })}>
+          <ImageUploader id="gig-images" value={images} onChange={setImages} />
         </Field>
         <Field label={`${f.requirements} (${t.common.optional})`} htmlFor="gig-requirements">
           <Textarea id="gig-requirements" maxLength={5000} value={form.requirements} onChange={set("requirements")} />

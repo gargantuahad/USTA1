@@ -129,6 +129,7 @@ def _deployed(**overrides: object) -> Settings:
         "ALLOWED_HOSTS": "api.usta.kg",
         "RATE_LIMIT_BACKEND": "redis",
         "SMTP_HOST": "smtp.example.com",
+        "FRONTEND_URL": "https://usta.kg",
     }
     values.update(overrides)
     return Settings.model_validate(values)
@@ -145,6 +146,8 @@ def test_production_settings_are_checked() -> None:
         {"RATE_LIMIT_BACKEND": "memory"},
         {"SMTP_HOST": None},
         {"PAYMENT_WEBHOOK_SECRET": "short"},
+        {"FRONTEND_URL": "http://usta.kg"},  # uploads would be served over plain http
+        {"MEDIA_STORAGE": "s3"},  # without a bucket
     ):
         with pytest.raises(ValidationError, match="Unsafe staging settings"):
             _deployed(**bad)

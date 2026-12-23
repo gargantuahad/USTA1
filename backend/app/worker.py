@@ -20,6 +20,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import ledger
+from app.application import media as media_service
 from app.application import orders as order_service
 from app.application import payments as payment_service
 from app.application.notifications import notify
@@ -265,6 +266,14 @@ async def reconcile_books(provider: PaymentProvider) -> int:
         return len(report.problems)
 
 
+async def delete_unused_media(provider: PaymentProvider) -> int:
+    """Delete uploads nothing refers to a day after upload (abandoned forms, replaced images)."""
+    async with async_session_maker() as db:
+        count = await media_service.delete_unused(db)
+        await db.commit()
+        return count
+
+
 # name -> (job, seconds between runs)
 JOBS: dict[str, tuple[Job, int]] = {
     "expire_unpaid_orders": (expire_unpaid_orders, 600),
@@ -274,6 +283,7 @@ JOBS: dict[str, tuple[Job, int]] = {
     "create_payouts": (create_payouts, 6 * 3600),
     "send_payouts": (send_payouts, 300),
     "reconcile_books": (reconcile_books, 24 * 3600),
+    "delete_unused_media": (delete_unused_media, 3600),
 }
 
 

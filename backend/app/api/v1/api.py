@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     categories,
     favorites,
     gigs,
+    media,
     messages,
     notifications,
     orders,
@@ -27,3 +28,4 @@ api_router.include_router(notifications.router, prefix="/notifications", tags=["
 api_router.include_router(favorites.router, prefix="/favorites", tags=["favorites"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
 api_router.include_router(payments.router, prefix="/payments", tags=["payments"])
+api_router.include_router(media.router, prefix="/media", tags=["media"])

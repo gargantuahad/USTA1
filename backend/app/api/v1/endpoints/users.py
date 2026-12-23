@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
+from app.api.v1.endpoints.media import require_own_media
 from app.api.v1.serializers import gig_list_item, gig_list_options, review_list_item
 from app.domain.marketplace import Gig, GigStatus, Review
 from app.domain.user import Profile, User, UserRole
@@ -32,6 +33,7 @@ async def get_my_profile(current_user: CurrentUser, db: DbSession) -> Profile:
 @router.patch("/me/profile", response_model=ProfileResponse)
 async def update_my_profile(profile_data: ProfileUpdate, current_user: CurrentUser, db: DbSession) -> Profile:
     profile = await _get_profile(db, current_user.id)
+    await require_own_media(db, current_user.id, [profile_data.avatar_url])
     for field, value in profile_data.model_dump(exclude_unset=True).items():
         setattr(profile, field, value)
     await db.commit()

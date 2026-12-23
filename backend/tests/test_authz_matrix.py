@@ -58,6 +58,7 @@ DENIED: dict[tuple[str, str], dict[str, int]] = {
     ("POST", "/auth/change-password"): ANY_USER,
     ("GET", "/users/me/profile"): ANY_USER,
     ("PATCH", "/users/me/profile"): ANY_USER,
+    ("POST", "/media/images"): ANY_USER,
     ("GET", "/notifications"): ANY_USER,
     ("POST", "/notifications/read-all"): ANY_USER,
     # The notification belongs to the seller; others get 404 so its existence is not revealed.

@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.rate_limit import user_rate_limit
+from app.api.v1.endpoints.media import require_own_media
 from app.api.v1.serializers import display_name
 from app.application.notifications import notify
 from app.domain.marketplace import Message, Order
@@ -43,6 +44,7 @@ async def send_message(message_data: MessageCreate, current_user: CurrentUser, d
     expected_receiver = order.seller_id if order.buyer_id == current_user.id else order.buyer_id
     if message_data.receiver_id != expected_receiver:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid receiver")
+    await require_own_media(db, current_user.id, message_data.attachments)
 
     message = Message(
         order_id=order.id,
