@@ -1,10 +1,21 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { ADMIN, ADMIN_PASSWORD, BUYER, HAVE_ACCOUNTS, orderAndPay, PASSWORD, SELLER, signIn } from "./support";
+import {
+  ADMIN,
+  ADMIN_PASSWORD,
+  BUYER,
+  cspViolations,
+  HAVE_ACCOUNTS,
+  orderAndPay,
+  PASSWORD,
+  recordCspViolations,
+  SELLER,
+  signIn,
+} from "./support";
 
-/** Every screen is checked with axe against WCAG 2.2 A and AA (plus axe's best practices).
- * A violation fails the test with the rule, its impact and the offending elements. */
+/** Every screen is checked with axe against WCAG 2.2 A and AA (plus axe's best practices), and
+ * for anything the Content-Security-Policy blocked. A problem fails the test with the details. */
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
 async function audit(page: Page, label: string): Promise<void> {
@@ -19,6 +30,7 @@ async function audit(page: Page, label: string): Promise<void> {
   }));
   // Soft, so one run lists the problems on every page, not just the first.
   expect.soft(report, `${label} (${page.url()})`).toEqual([]);
+  expect.soft(await cspViolations(page), `CSP on ${label}`).toEqual([]);
 }
 
 async function auditAll(page: Page, paths: string[]): Promise<void> {
@@ -27,6 +39,10 @@ async function auditAll(page: Page, paths: string[]): Promise<void> {
     await audit(page, path);
   }
 }
+
+test.beforeEach(async ({ context }) => {
+  await recordCspViolations(context);
+});
 
 test("public pages", async ({ page }) => {
   await auditAll(page, [
@@ -45,7 +61,9 @@ test("public pages", async ({ page }) => {
 });
 
 test("public pages on a phone", async ({ browser }) => {
-  const page = await (await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true })).newPage();
+  const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true });
+  await recordCspViolations(context);
+  const page = await context.newPage();
   await auditAll(page, ["/ru", "/ru/search", "/ru/gigs/1", "/ru/login"]);
 });
 
