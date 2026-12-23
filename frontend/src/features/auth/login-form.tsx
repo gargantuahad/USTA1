@@ -34,7 +34,7 @@ export function LoginForm() {
       title={t.auth.loginTitle}
       footer={
         <>
-          {t.auth.noAccount} <Link href={href("/register")} className="text-primary hover:underline">{t.nav.register}</Link>
+          {t.auth.noAccount} <Link href={href("/register")} className="text-primary font-medium underline underline-offset-4">{t.nav.register}</Link>
         </>
       }
     >

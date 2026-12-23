@@ -91,9 +91,12 @@ export function GigDetails({ gig, reviews, lang, t }: { gig: Gig; reviews: Revie
                     <span className="font-medium">{review.reviewer_name}</span>
                     <span className="text-muted-foreground">{formatDate(review.created_at, lang)}</span>
                   </div>
-                  <p className="mt-1 text-amber-500" aria-label={`${review.rating} / 5`}>
-                    {"★".repeat(review.rating)}
-                    <span className="text-muted">{"★".repeat(5 - review.rating)}</span>
+                  <p className="mt-1 text-amber-500">
+                    <span aria-hidden>
+                      {"★".repeat(review.rating)}
+                      <span className="text-muted-foreground/40">{"★".repeat(5 - review.rating)}</span>
+                    </span>
+                    <span className="sr-only">{fmt(t.gig.reviewRating, { rating: review.rating })}</span>
                   </p>
                   {review.comment ? <p className="mt-2 text-sm whitespace-pre-line">{review.comment}</p> : null}
                   {review.seller_response ? (

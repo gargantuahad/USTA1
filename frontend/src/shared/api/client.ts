@@ -18,6 +18,12 @@ export function configureAuth(source: TokenSource): void {
 
 const NO_RETRY = ["/auth/login", "/auth/refresh", "/auth/logout"];
 
+/** Read and drop a response we don't need. Chromium keeps a request open until its body is
+ * read, so an unread 401 would hold a connection and keep the page from ever going idle. */
+export async function discardBody(response: Response): Promise<void> {
+  await response.text().catch(() => undefined);
+}
+
 /** Adds the access token. On a 401 it refreshes the token once and repeats the request. */
 async function authFetch(request: Request): Promise<Response> {
   const retry = request.clone();
@@ -27,6 +33,7 @@ async function authFetch(request: Request): Promise<Response> {
   if (response.status !== 401 || NO_RETRY.some((path) => request.url.includes(path))) return response;
   const fresh = await tokens.refresh();
   if (!fresh) return response;
+  await discardBody(response);
   retry.headers.set("Authorization", `Bearer ${fresh}`);
   return fetch(retry);
 }

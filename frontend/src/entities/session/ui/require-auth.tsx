@@ -19,7 +19,9 @@ export function RequireAuth({ roles, children }: { roles?: UserRole[]; children:
 
   useEffect(() => {
     if (session.status === "anonymous") {
-      router.replace(`${href("/login")}?next=${encodeURIComponent(pathname)}`);
+      // Keep the query string: the fake checkout page, for one, needs ?payment=.
+      const next = `${pathname}${window.location.search}`;
+      router.replace(`${href("/login")}?next=${encodeURIComponent(next)}`);
     }
   }, [session.status, router, href, pathname]);
 

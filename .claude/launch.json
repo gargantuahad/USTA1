@@ -4,13 +4,28 @@
     {
       "name": "api-demo",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd backend && POSTGRES_DB=usta_demo_test SMTP_HOST= FRONTEND_URL=http://localhost:3010 ENVIRONMENT=local venv/bin/uvicorn main:app --port 8010"],
+      "runtimeArgs": [
+        "-c",
+        "cd backend && POSTGRES_DB=usta_demo_test SMTP_HOST= FRONTEND_URL=http://localhost:3010 ENVIRONMENT=local venv/bin/uvicorn main:app --port 8010"
+      ],
       "port": 8010
     },
     {
       "name": "web-demo",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd frontend && API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 npx next dev --port 3010"],
+      "runtimeArgs": [
+        "-c",
+        "cd frontend && API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 npx next dev --port 3010"
+      ],
+      "port": 3010
+    },
+    {
+      "name": "web-demo-prod",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd frontend && export API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 && npx next build && npx next start --port 3010"
+      ],
       "port": 3010
     }
   ]

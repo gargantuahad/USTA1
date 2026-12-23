@@ -1,36 +1,12 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { ADMIN, ADMIN_PASSWORD, BUYER, HAVE_ACCOUNTS, orderAndPay, PASSWORD, SELLER, signIn } from "./support";
 
 /** The marketplace happy path through the real UI, API and fake payment provider:
- * buy -> pay -> deliver -> accept -> review, then a new gig through moderation.
- * Needs the seed-demo accounts; their password comes from the environment. */
-const PASSWORD = process.env.E2E_PASSWORD ?? "";
-const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
-const BUYER = "buyer@demo.usta.kz";
-const SELLER = "seller@demo.usta.kz";
-const ADMIN = "admin@demo.usta.kz";
-
-test.skip(!PASSWORD || !ADMIN_PASSWORD, "Set E2E_PASSWORD and E2E_ADMIN_PASSWORD");
+ * buy -> pay -> deliver -> accept -> review, then a new gig through moderation and a dispute.
+ * Needs the seed-demo accounts (see support.ts). */
+test.skip(!HAVE_ACCOUNTS, "Set E2E_PASSWORD and E2E_ADMIN_PASSWORD");
 test.describe.configure({ mode: "serial" });
-
-// One signed-in page per account for the whole run: the API allows 10 sign-ins per 5 minutes
-// per address, and a returning user is restored from the refresh cookie anyway.
-const sessions = new Map<string, Page>();
-
-async function signIn(browser: Browser, email: string, password: string, next = "/ru"): Promise<Page> {
-  const existing = sessions.get(email);
-  if (existing) {
-    await existing.goto(next);
-    return existing;
-  }
-  const page = await (await browser.newContext()).newPage();
-  sessions.set(email, page);
-  await page.goto(`/ru/login?next=${encodeURIComponent(next)}`);
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Пароль").fill(password);
-  await page.getByRole("button", { name: "Войти" }).click();
-  await expect(page).toHaveURL(new RegExp(`${next.replace(/[/?]/g, "\\$&")}$`));
-  return page;
-}
 
 let orderUrl = "";
 const gigTitle = `Нарисую иллюстрацию ${Date.now()}`;
@@ -50,23 +26,6 @@ test("a visitor can search and register", async ({ page }) => {
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
   await expect(page.getByText(/Мы отправили письмо/)).toBeVisible();
 });
-
-/** Order the logo gig and pay through the fake provider's checkout page. Returns the order path. */
-async function orderAndPay(page: Page, brief: string): Promise<string> {
-  await page.goto("/ru/search?query=логотип");
-  await page.getByRole("link", { name: /Сделаю логотип/ }).click();
-  await page.getByLabel("Что нужно исполнителю").fill(brief);
-  await page.getByRole("button", { name: /Заказать за/ }).click();
-
-  await expect(page).toHaveURL(/\/ru\/checkout\/fake\?payment=/);
-  await expect(page.getByText(/Тестовый режим/)).toBeVisible();
-  await page.getByRole("button", { name: "Оплатить", exact: true }).click();
-
-  await expect(page).toHaveURL(/\/ru\/orders\/\d+$/);
-  await expect(page.getByText("В работе")).toBeVisible();
-  await expect(page.getByText("Деньги на платформе")).toBeVisible();
-  return new URL(page.url()).pathname;
-}
 
 test("the buyer orders and pays", async ({ browser }) => {
   const page = await signIn(browser, BUYER, PASSWORD);

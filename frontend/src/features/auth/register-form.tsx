@@ -45,7 +45,7 @@ export function RegisterForm() {
       title={t.auth.registerTitle}
       footer={
         <>
-          {t.auth.haveAccount} <Link href={href("/login")} className="text-primary hover:underline">{t.nav.login}</Link>
+          {t.auth.haveAccount} <Link href={href("/login")} className="text-primary font-medium underline underline-offset-4">{t.nav.login}</Link>
         </>
       }
     >

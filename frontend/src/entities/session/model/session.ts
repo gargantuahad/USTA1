@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { api, configureAuth, errorMessage, type Token, type User } from "@/shared/api";
+import { api, configureAuth, discardBody, errorMessage, type Token, type User } from "@/shared/api";
 import { API_PREFIX } from "@/shared/config/env";
 
 export type Session =
@@ -42,10 +42,38 @@ export function getSession(): Session {
  * Web Lock (the cookie jar is shared, so the next tab sends the already-rotated cookie). */
 let refreshing: Promise<string | null> | null = null;
 
+// The refresh cookie is HttpOnly, so scripts cannot tell whether one exists. This flag (not a
+// secret: "1" or absent) remembers that this browser signed in, so visitors who never did don't
+// call /auth/refresh on every page load. It is cleared when a refresh fails or on sign-out.
+const SIGNED_IN_HINT = "usta.signed-in";
+
+function hint(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(SIGNED_IN_HINT, "1");
+    else localStorage.removeItem(SIGNED_IN_HINT);
+  } catch {
+    // Storage can be unavailable (private mode, blocked); then we just always try to refresh.
+  }
+}
+
+function mightBeSignedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN_HINT) === "1";
+  } catch {
+    return true;
+  }
+}
+
 async function requestNewToken(): Promise<string | null> {
   const response = await fetch(`${API_PREFIX}/auth/refresh`, { method: "POST", credentials: "same-origin" });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    await discardBody(response);
+    // 401: the session is over. Keep the hint on anything else (rate limit, outage).
+    if (response.status === 401) hint(false);
+    return null;
+  }
   const body = (await response.json()) as Token;
+  hint(true);
   return body.access_token;
 }
 
@@ -85,6 +113,10 @@ let started = false;
 export async function bootstrapSession(): Promise<void> {
   if (started) return;
   started = true;
+  if (!mightBeSignedIn()) {
+    setSession(ANONYMOUS);
+    return;
+  }
   const token = await refreshAccessToken();
   if (!token) {
     setSession(ANONYMOUS);
@@ -113,6 +145,7 @@ export async function login(email: string, password: string): Promise<User> {
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new LoginError(errorMessage(payload, "Login failed"), response.status);
   accessToken = (payload as Token).access_token;
+  hint(true);
   const user = await loadUser();
   if (!user) throw new LoginError("Login failed", 500);
   return user;
@@ -121,6 +154,7 @@ export async function login(email: string, password: string): Promise<User> {
 /** Use a token the API just issued (password change revokes the old sessions). */
 export async function adoptToken(token: Token): Promise<void> {
   accessToken = token.access_token;
+  hint(true);
   await loadUser();
 }
 
@@ -129,7 +163,10 @@ export async function reloadUser(): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  await fetch(`${API_PREFIX}/auth/logout`, { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+  await fetch(`${API_PREFIX}/auth/logout`, { method: "POST", credentials: "same-origin" })
+    .then(discardBody)
+    .catch(() => undefined);
   accessToken = null;
+  hint(false);
   setSession(ANONYMOUS);
 }

@@ -8,7 +8,7 @@ import { useI18n } from "@/shared/i18n";
 import { formatDate } from "@/shared/lib/dates";
 import { formatMoney } from "@/shared/lib/money";
 import { Badge } from "@/shared/ui/badge";
-import { Card, CardContent } from "@/shared/ui/card";
+import { Card } from "@/shared/ui/card";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 function Earnings() {
@@ -40,11 +40,10 @@ function Earnings() {
       ) : (
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {tiles.map(([label, amount]) => (
-            <Card key={label}>
-              <CardContent>
-                <dt className="text-muted-foreground text-xs">{label}</dt>
-                <dd className="mt-1 text-lg font-semibold">{formatMoney(amount, balance.data.currency, lang)}</dd>
-              </CardContent>
+            // dt and dd sit directly in the card: a <dl> may only wrap them in one <div>.
+            <Card key={label} className="gap-1 px-(--card-spacing)">
+              <dt className="text-muted-foreground text-xs">{label}</dt>
+              <dd className="text-lg font-semibold">{formatMoney(amount, balance.data.currency, lang)}</dd>
             </Card>
           ))}
         </dl>

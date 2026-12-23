@@ -224,7 +224,9 @@ async def login(
 @router.post(
     "/refresh",
     response_model=Token,
-    dependencies=[Depends(rate_limit("refresh", limit=30, window_seconds=300))],
+    # Every page load and new tab of a signed-in user refreshes, and many users can share one
+    # carrier NAT address. Tokens are random 256-bit values, so this only guards against floods.
+    dependencies=[Depends(rate_limit("refresh", limit=120, window_seconds=300))],
 )
 async def refresh_token(response: Response, request: Request, db: DbSession) -> Token:
     raw = request.cookies.get(REFRESH_COOKIE)

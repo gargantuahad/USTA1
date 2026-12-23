@@ -54,7 +54,8 @@ export function Header() {
         </Link>
         <Link href={href("/search")} className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <SearchIcon />
-          <span className="hidden sm:inline">{t.nav.search}</span>
+          {/* Icon only on phones, but the name stays for screen readers. */}
+          <span className="sr-only sm:not-sr-only">{t.nav.search}</span>
         </Link>
         <nav aria-label={t.nav.menu} className="hidden items-center gap-1 md:flex">
           {links.map((link) => (

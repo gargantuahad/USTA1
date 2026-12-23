@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.v1.api import api_router
 from app.core.config import settings
@@ -64,8 +65,12 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
 
-# Added last so it runs first: reject requests for host names this API does not serve.
+# Reject requests for host names this API does not serve.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.ALLOWED_HOSTS))
+# Added last so it runs first: take the client address from X-Forwarded-For, but only when the
+# request comes from a trusted proxy (the web app's /api/v1 rewrite, the load balancer). Rate
+# limits and logs then see the user, not the proxy.
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=list(settings.TRUSTED_PROXIES))
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 

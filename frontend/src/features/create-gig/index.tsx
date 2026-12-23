@@ -120,7 +120,9 @@ export function CreateGigForm() {
       </div>
 
       <fieldset className="space-y-4">
-        <legend className="text-lg font-semibold">{f.packages}</legend>
+        <legend>
+          <h2 className="text-lg font-semibold">{f.packages}</h2>
+        </legend>
         {packages.map((pkg, index) => (
           <div key={pkg.type} className="grid gap-3 rounded-xl border p-4">
             <div className="flex items-center justify-between">

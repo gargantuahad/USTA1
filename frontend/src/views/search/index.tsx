@@ -99,7 +99,7 @@ export async function SearchPage({ lang, searchParams }: { lang: Locale; searchP
       <section aria-labelledby="results-title" aria-live="polite">
         <div className="mb-4 flex items-baseline justify-between">
           <h1 id="results-title" className="text-2xl font-semibold">{t.search.title}</h1>
-          {data ? <span className="text-muted-foreground text-sm">{fmt(t.search.results, { count: data.total })}</span> : null}
+          {data ? <h2 className="text-muted-foreground text-sm font-normal">{fmt(t.search.results, { count: data.total })}</h2> : null}
         </div>
         {!data ? (
           <p role="alert" className="text-destructive">{t.common.error}</p>

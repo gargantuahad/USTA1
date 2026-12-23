@@ -18,9 +18,16 @@ export function GigCard({ gig, lang, t }: { gig: GigListItem; lang: Locale; t: D
           <span className="text-muted-foreground text-xs">{gig.seller.full_name}</span>
           <h3 className="line-clamp-2 text-sm leading-snug font-medium">{gig.title}</h3>
           <div className="mt-auto flex items-center justify-between text-sm">
-            <span className="flex items-center gap-1" aria-label={`${gig.rating.toFixed(1)} / 5`}>
+            <span className="flex items-center gap-1">
               <StarIcon className="size-3.5 fill-amber-400 text-amber-400" aria-hidden />
-              {gig.review_count ? fmt(t.gig.reviewsCount, { rating: gig.rating.toFixed(1), count: gig.review_count }) : "—"}
+              <span aria-hidden>
+                {gig.review_count ? fmt(t.gig.reviewsCount, { rating: gig.rating.toFixed(1), count: gig.review_count }) : "—"}
+              </span>
+              <span className="sr-only">
+                {gig.review_count
+                  ? fmt(t.gig.ratingLabel, { rating: gig.rating.toFixed(1), count: gig.review_count })
+                  : t.gig.noReviews}
+              </span>
             </span>
             {gig.min_price != null ? (
               <span className="font-semibold">

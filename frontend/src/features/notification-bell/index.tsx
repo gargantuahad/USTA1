@@ -12,14 +12,15 @@ import { buttonVariants } from "@/shared/ui/button";
 export const UNREAD_QUERY_KEY = ["notifications", "unread"] as const;
 
 export function NotificationBell() {
-  const { t, href } = useI18n();
+  const { t, href, fmt } = useI18n();
   const { data: unread = 0 } = useQuery({
     queryKey: UNREAD_QUERY_KEY,
     queryFn: async () =>
       unwrap(await api.GET("/api/v1/notifications", { params: { query: { limit: 1 } } })).unread_count,
     refetchInterval: 60_000,
   });
-  const label = unread ? `${t.nav.notifications} (${unread})` : t.nav.notifications;
+  // The badge text is part of the name, so voice control users can say what they see.
+  const label = unread ? fmt(t.nav.notificationsUnread, { count: unread > 99 ? "99+" : unread }) : t.nav.notifications;
 
   return (
     <Link href={href("/notifications")} aria-label={label} title={label} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative")}>
