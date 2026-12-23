@@ -166,9 +166,39 @@ async def test_refresh_rotates_and_detects_reuse(client: AsyncClient, db: AsyncS
     )
     assert me.status_code == 200
 
-    # An attacker replays the old token: rejected, and the whole session family is revoked.
+    # An attacker replays the old token later: rejected, and the whole session family is revoked.
+    await db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.revoked_at.is_not(None))
+        .values(revoked_at=utcnow() - timedelta(minutes=5))
+    )
+    await db.commit()
     assert await refresh_with(client, first) == 401
     assert await refresh_with(client, second) == 401
+
+
+async def test_a_lost_refresh_response_does_not_sign_the_user_out(
+    client: AsyncClient, db: AsyncSession
+) -> None:
+    """The browser sent the refresh, the token rotated, but the response never arrived (the page
+    navigated away): the old token, presented again moments later, still works."""
+    await create_user(db, "user@example.com")
+    await auth_headers(client, "user@example.com")
+    first = client.cookies.get("refresh_token") or ""
+    assert (await client.post(f"{API}/auth/refresh")).status_code == 200
+    second = client.cookies.get("refresh_token") or ""
+
+    assert await refresh_with(client, first) == 200
+    assert await refresh_with(client, second) == 200  # the sign-in is still whole
+
+
+async def test_no_grace_after_logout(client: AsyncClient, db: AsyncSession) -> None:
+    await create_user(db, "user@example.com")
+    await auth_headers(client, "user@example.com")
+    first = client.cookies.get("refresh_token") or ""
+    assert (await client.post(f"{API}/auth/refresh")).status_code == 200
+    assert (await client.post(f"{API}/auth/logout")).status_code == 200
+    assert await refresh_with(client, first) == 401
 
 
 async def test_logout_revokes_the_refresh_token(client: AsyncClient, db: AsyncSession) -> None:

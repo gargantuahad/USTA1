@@ -3,7 +3,7 @@
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -75,7 +75,10 @@ async def issue_refresh_token(db: AsyncSession, user_id: int, family_id: str | N
 async def rotate_refresh_token(db: AsyncSession, raw: str) -> tuple[int, str]:
     """Exchange a refresh token for a new one in the same family.
 
-    Reusing a token that was already rotated revokes the whole family (it was probably stolen).
+    Reusing a token that was already rotated revokes the whole family (it was probably stolen),
+    except within REFRESH_REUSE_GRACE_SECONDS of its rotation while the family is still active:
+    then the client most likely never received the new token, and gets another one. Logout,
+    password changes and detected theft revoke the whole family, so no grace applies after them.
     Commits the reuse revocation itself so it survives the error.
     """
     result = await db.execute(
@@ -86,12 +89,23 @@ async def rotate_refresh_token(db: AsyncSession, raw: str) -> tuple[int, str]:
     if token is None or token.expires_at <= now:
         raise TokenError("invalid refresh token")
     if token.revoked_at is not None:
+        grace = timedelta(seconds=settings.REFRESH_REUSE_GRACE_SECONDS)
+        if now - token.revoked_at <= grace and await _family_active(db, token.family_id):
+            return token.user_id, await issue_refresh_token(db, token.user_id, token.family_id)
         await revoke_family(db, token.family_id)
         await db.commit()
         raise TokenError("refresh token reuse detected")
     token.revoked_at = now
     new_raw = await issue_refresh_token(db, token.user_id, token.family_id)
     return token.user_id, new_raw
+
+
+async def _family_active(db: AsyncSession, family_id: str) -> bool:
+    now = utcnow()
+    active = exists().where(
+        RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > now
+    )
+    return bool(await db.scalar(select(active)))
 
 
 async def revoke_family(db: AsyncSession, family_id: str) -> None:

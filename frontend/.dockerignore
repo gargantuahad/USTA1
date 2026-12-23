@@ -1,0 +1,12 @@
+# Build inputs only; never local settings, dependencies or test output.
+node_modules
+.next
+.env*
+!.env.example
+coverage
+test-results
+playwright-report
+blob-report
+tsconfig.tsbuildinfo
+Dockerfile
+.dockerignore

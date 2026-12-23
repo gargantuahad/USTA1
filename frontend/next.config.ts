@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const API_URL = process.env.API_URL ?? "http://localhost:8000";
-
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -9,13 +7,13 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
 ];
 
+// This file is read at build time and frozen into the build, so nothing here may depend on the
+// environment: the API address and site URL are read at start-up (src/proxy.ts,
+// src/shared/config/env.ts), and one Docker image serves staging and production.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // The browser calls the API on this site's own origin, so the HttpOnly refresh cookie is
-  // first-party and no CORS is needed. Server components call API_URL directly.
-  async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${API_URL}/api/v1/:path*` }];
-  },
+  // A self-contained server in .next/standalone for the Docker image (frontend/Dockerfile).
+  output: "standalone",
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

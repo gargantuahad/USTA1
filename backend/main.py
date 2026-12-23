@@ -3,12 +3,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app.api import observability
+from app.api.observability import HostCheckMiddleware, RequestContextMiddleware
 from app.api.v1.api import api_router
 from app.core.config import settings
+from app.core.logging import configure_logging
+from app.core.sentry import init_sentry
 from app.db.session import engine
+
+configure_logging(settings.log_format, settings.LOG_LEVEL)
+init_sentry()
 
 
 @asynccontextmanager
@@ -65,16 +71,14 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
 
-# Reject requests for host names this API does not serve.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.ALLOWED_HOSTS))
+# Reject requests for host names this API does not serve (health checks excepted).
+app.add_middleware(HostCheckMiddleware, allowed_hosts=list(settings.ALLOWED_HOSTS))
+# Request ID and one log line per request, including those rejected above.
+app.add_middleware(RequestContextMiddleware)
 # Added last so it runs first: take the client address from X-Forwarded-For, but only when the
 # request comes from a trusted proxy (the web app's /api/v1 rewrite, the load balancer). Rate
 # limits and logs then see the user, not the proxy.
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=list(settings.TRUSTED_PROXIES))
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
-
-
-@app.get("/health")
-async def health_check() -> dict[str, str]:
-    return {"status": "healthy", "service": "usta-marketplace-api"}
+app.include_router(observability.router)

@@ -38,5 +38,5 @@ async function authFetch(request: Request): Promise<Response> {
   return fetch(retry);
 }
 
-/** The API client for client components. Same-origin, through the /api/v1 rewrite. */
+/** The API client for client components. Same-origin, through the /api/v1 proxy (src/proxy.ts). */
 export const api = createClient<paths>({ baseUrl: "", fetch: authFetch, credentials: "same-origin" });

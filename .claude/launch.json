@@ -15,7 +15,7 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "cd frontend && API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 npx next dev --port 3010"
+        "cd frontend && API_URL=http://localhost:8010 SITE_URL=http://localhost:3010 npx next dev --port 3010"
       ],
       "port": 3010
     },
@@ -24,7 +24,7 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": [
         "-c",
-        "cd frontend && export API_URL=http://localhost:8010 NEXT_PUBLIC_SITE_URL=http://localhost:3010 ALLOW_INDEXING=true && npx next build && npx next start --port 3010"
+        "cd frontend && npx next build && cp -r .next/static .next/standalone/.next/ && API_URL=http://localhost:8010 SITE_URL=http://localhost:3010 ALLOW_INDEXING=true PORT=3010 HOSTNAME=127.0.0.1 node .next/standalone/server.js"
       ],
       "port": 3010
     }

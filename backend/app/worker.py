@@ -25,6 +25,8 @@ from app.application import payments as payment_service
 from app.application.notifications import notify
 from app.application.orders import OrderError
 from app.core.config import settings
+from app.core.logging import configure_logging
+from app.core.sentry import init_sentry
 from app.db.session import async_session_maker, engine
 from app.domain.marketplace import EscrowStatus, Order, OrderStatus
 from app.domain.payments import Payment, Payout, PayoutStatus, Refund, RefundStatus
@@ -314,7 +316,8 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("job", choices=sorted(JOBS))
     sub.add_parser("list", help="list jobs and their intervals")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    configure_logging(settings.log_format, settings.LOG_LEVEL)
+    init_sentry()
 
     if args.command == "list":
         for name, (_, interval) in JOBS.items():

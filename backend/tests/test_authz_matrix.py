@@ -23,6 +23,7 @@ API = settings.API_V1_STR
 
 PUBLIC = {
     ("GET", "/health"),
+    ("GET", "/ready"),
     ("POST", "/auth/register"),
     ("POST", "/auth/login"),
     ("POST", "/auth/refresh"),

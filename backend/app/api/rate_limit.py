@@ -2,8 +2,8 @@
 
 Two backends: in-process memory (one worker, development, tests) and Redis (shared between
 workers and machines; required in staging and production by the settings validator).
-Clients are keyed by IP for anonymous endpoints and by user id for authenticated ones.
-Behind a reverse proxy, run uvicorn with --proxy-headers so request.client is the real client.
+Clients are keyed by IP for anonymous endpoints and by user id for authenticated ones. Behind
+proxies, request.client is the real client only if TRUSTED_PROXIES lists them (main.py).
 """
 
 import time
@@ -23,6 +23,10 @@ class Limiter(Protocol):
 
     async def reset(self) -> None: ...
 
+    async def ping(self) -> None:
+        """Raise if the backend is unreachable (for /ready)."""
+        ...
+
 
 class MemoryLimiter:
     def __init__(self) -> None:
@@ -41,12 +45,16 @@ class MemoryLimiter:
     async def reset(self) -> None:
         self._windows.clear()
 
+    async def ping(self) -> None:
+        return None
+
 
 class RedisLimiter:
     def __init__(self, url: str) -> None:
         from redis.asyncio import Redis
 
-        self._redis = Redis.from_url(url)
+        # Short timeouts: a stuck Redis should fail requests quickly, not hang them.
+        self._redis = Redis.from_url(url, socket_timeout=2, socket_connect_timeout=2)
 
     async def hit(self, key: str, window_seconds: int) -> tuple[int, int]:
         now = int(time.time())
@@ -62,6 +70,9 @@ class RedisLimiter:
         keys = [k async for k in self._redis.scan_iter("ratelimit:*")]
         if keys:
             await self._redis.delete(*keys)
+
+    async def ping(self) -> None:
+        await self._redis.ping()
 
 
 limiter: Limiter = (

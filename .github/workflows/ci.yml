@@ -49,6 +49,10 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+      - name: Known vulnerabilities in dependencies
+        run: |
+          pip install pip-audit==2.10.1
+          pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off
       - name: Lint
         run: |
           ruff check .
@@ -89,6 +93,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Known vulnerabilities in dependencies
+        run: npm audit --audit-level=moderate
       - name: Generated API types match openapi.json
         run: |
           npm run api:generate
@@ -105,41 +111,21 @@ jobs:
       - name: Build
         run: npm run build
 
-  # The whole product in a browser: the real API on a fresh database, the production build of
-  # the site, and Playwright driving Chromium through buying, delivering, reviewing,
-  # moderation and a dispute, with an accessibility and CSP check of every screen. Then a
-  # Lighthouse budget for the public pages.
+  # The whole product in a browser, run from the Docker images as they ship: docker-compose.yml
+  # builds them and starts the API, worker and site on a fresh database, then Playwright drives
+  # Chromium through buying, delivering, reviewing, moderation and a dispute, with an
+  # accessibility and CSP check of every screen. Then a Lighthouse budget for the public pages.
   e2e:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      POSTGRES_SERVER: localhost
-      POSTGRES_PORT: "5432"
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: usta_e2e
-      FRONTEND_URL: http://localhost:3010
-      API_URL: http://localhost:8000
-      NEXT_PUBLIC_SITE_URL: http://localhost:3010
+      WEB_PORT: "3010"
       E2E_BASE_URL: http://localhost:3010
+      RELEASE: ${{ github.sha }}
       # As in production, so Lighthouse checks SEO fully. Nothing outside the runner can reach it.
       ALLOW_INDEXING: "true"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -151,26 +137,22 @@ jobs:
           echo "::add-mask::$password"
           echo "E2E_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "E2E_ADMIN_PASSWORD=$password-admin" >> "$GITHUB_ENV"
-      - name: Start the API on a fresh, seeded database
-        working-directory: backend
+      - name: Build the images
+        run: docker compose build
+      - name: Start the stack and seed it
         run: |
-          pip install -r requirements.txt
-          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE usta_e2e"
-          alembic upgrade head
-          DEMO_PASSWORD="$E2E_PASSWORD" python -m app.cli seed-demo
-          ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" python -m app.cli create-admin admin@demo.usta.kg --name "Админ"
-          nohup uvicorn main:app --port 8000 > ../api.log 2>&1 &
-          timeout 60 bash -c 'until curl -sf http://localhost:8000/health; do sleep 1; done'
-      - name: Build and start the site
+          docker compose up -d
+          timeout 180 bash -c 'until curl -sf http://localhost:3010/ru > /dev/null; do sleep 2; done'
+          curl -sf http://localhost:8000/ready
+          DEMO_PASSWORD="$E2E_PASSWORD" docker compose run --rm -T -e DEMO_PASSWORD api python -m app.cli seed-demo
+          ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" docker compose run --rm -T -e ADMIN_PASSWORD api \
+            python -m app.cli create-admin admin@demo.usta.kg --name "Админ"
+          curl -sf http://localhost:8000/health | grep -q "$RELEASE"
+      - name: Install the test tools and Chromium
         working-directory: frontend
         run: |
           npm ci
-          npm run build
-          nohup npx next start --port 3010 > ../web.log 2>&1 &
-          timeout 60 bash -c 'until curl -sf http://localhost:3010/ru > /dev/null; do sleep 1; done'
-      - name: Install Chromium
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium
       - name: End-to-end tests
         working-directory: frontend
         run: npx playwright test
@@ -179,7 +161,7 @@ jobs:
         run: npm run lighthouse
       - name: Server logs
         if: failure()
-        run: tail -n 200 api.log web.log
+        run: docker compose logs --no-color --tail 200 api worker web migrate
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

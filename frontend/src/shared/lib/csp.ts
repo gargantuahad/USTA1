@@ -13,7 +13,7 @@ export function contentSecurityPolicy(nonce: string, { dev = false, https = fals
     // Gig images and avatars are https links; the API's MEDIA_ALLOWED_HOSTS narrows them.
     "img-src 'self' data: blob: https:",
     "font-src 'self'",
-    // The API is same-origin (/api/v1 rewrite). ws: is the dev server's hot reload.
+    // The API is same-origin (the /api/v1 proxy). ws: is the dev server's hot reload.
     `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'self'",

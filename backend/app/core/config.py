@@ -36,11 +36,25 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    # A refresh token that was just rotated is accepted again for this long, while its sign-in is
+    # still active. Without it, a response lost on the way (a page navigating away mid-refresh, a
+    # dropped mobile connection) looks like a stolen token and signs the user out everywhere.
+    REFRESH_REUSE_GRACE_SECONDS: int = Field(default=30, ge=0, le=300)
     EMAIL_VERIFICATION_EXPIRE_HOURS: int = 48
     PASSWORD_RESET_EXPIRE_MINUTES: int = 60
     PROJECT_NAME: str = "Usta Marketplace"
     DEBUG: bool = False
     VERSION: str = "1.0.0"
+    # "json" (one object per line, for log platforms) is the default in staging and production.
+    LOG_FORMAT: Literal["text", "json"] | None = None
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # The build being run, e.g. the git commit (the Docker images set it). Shown by /health and
+    # attached to error reports.
+    RELEASE: str = "dev"
+    # Error reporting (app/core/sentry.py). Off when empty. Traces sample a share of requests
+    # for performance data; 0 sends none.
+    SENTRY_DSN: str | None = None
+    SENTRY_TRACES_SAMPLE_RATE: float = Field(default=0.0, ge=0.0, le=1.0)
 
     # Public URL of the web app, used in links inside emails.
     FRONTEND_URL: str = "http://localhost:3000"
@@ -132,6 +146,10 @@ class Settings(BaseSettings):
     @property
     def docs_enabled(self) -> bool:
         return self.ENABLE_DOCS if self.ENABLE_DOCS is not None else not self.is_deployed
+
+    @property
+    def log_format(self) -> Literal["text", "json"]:
+        return self.LOG_FORMAT or ("json" if self.is_deployed else "text")
 
     @property
     def is_deployed(self) -> bool:

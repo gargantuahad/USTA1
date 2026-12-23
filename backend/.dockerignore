@@ -1,0 +1,9 @@
+# Only what the image needs; never local settings or secrets.
+*
+!requirements.txt
+!alembic.ini
+!main.py
+!alembic/
+!app/
+**/__pycache__
+**/*.py[cod]

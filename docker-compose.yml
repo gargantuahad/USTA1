@@ -1,0 +1,108 @@
+# The whole product on one machine, for local development and trying it out:
+#
+#   docker compose up --build                 site on http://localhost:3000, mail on :8025
+#   docker compose run --rm api python -m app.cli seed-demo        demo users and gigs
+#
+# Not a production setup: passwords are development defaults, and the database lives in a
+# local volume. Production uses the same two images with managed Postgres and Redis
+# (docs/DEPLOYMENT.md). Ports can be moved if yours are taken: WEB_PORT=3001 docker compose up
+name: usta
+
+x-api-env: &api-env
+  ENVIRONMENT: local
+  POSTGRES_SERVER: db
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: postgres
+  POSTGRES_DB: usta
+  REDIS_HOST: redis
+  RATE_LIMIT_BACKEND: redis
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_TLS: "false"
+  FRONTEND_URL: http://localhost:${WEB_PORT:-3000}
+  # The web container forwards browser requests; containers get addresses from Docker's
+  # private ranges. In production list exactly your load balancer and web servers.
+  TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
+  # Shared by the API and the worker so sign-ins survive restarts. Development only.
+  SECRET_KEY: local-development-only-not-a-secret-0123456789
+  PAYMENT_WEBHOOK_SECRET: local-development-only-not-a-secret-0123456789
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: usta
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  # Catches every email (verification, password reset, notifications): http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
+
+  # Applies migrations, then exits. The API and worker wait for it, as in a real release.
+  migrate:
+    build: &api-build
+      context: ./backend
+      args:
+        RELEASE: ${RELEASE:-dev}
+    image: usta-api
+    command: ["alembic", "upgrade", "head"]
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: *api-build
+    image: usta-api
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      retries: 20
+
+  worker:
+    build: *api-build
+    image: usta-api
+    command: ["python", "-m", "app.worker"]
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./frontend
+    image: usta-web
+    environment:
+      API_URL: http://api:8000
+      SITE_URL: http://localhost:${WEB_PORT:-3000}
+      ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db:

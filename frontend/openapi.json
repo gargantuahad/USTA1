@@ -7706,7 +7706,7 @@
     },
     "/health": {
       "get": {
-        "operationId": "health_check_health_get",
+        "operationId": "health_health_get",
         "responses": {
           "200": {
             "content": {
@@ -7715,7 +7715,7 @@
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "title": "Response Health Check Health Get",
+                  "title": "Response Health Health Get",
                   "type": "object"
                 }
               }
@@ -7723,7 +7723,23 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Health Check"
+        "summary": "Health"
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready"
       }
     }
   }
