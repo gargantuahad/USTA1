@@ -42,6 +42,7 @@ const en: Dictionary = {
     confirm: "Confirm",
     close: "Close",
     optional: "optional",
+    tooManyRequests: "Too many attempts. Wait a few minutes and try again.",
   },
   home: {
     heroTitle: "Find a pro for any task",

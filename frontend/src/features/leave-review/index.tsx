@@ -23,13 +23,14 @@ export function LeaveReview({ orderId }: { orderId: number }) {
   if (submit.isSuccess) return <FormMessage tone="success">{t.orders.reviewThanks}</FormMessage>;
   return (
     <form
+      aria-labelledby="review-title"
       className="space-y-3 rounded-xl border p-4"
       onSubmit={(event) => {
         event.preventDefault();
         submit.mutate();
       }}
     >
-      <h2 className="font-semibold">{t.orders.leaveReview}</h2>
+      <h2 id="review-title" className="font-semibold">{t.orders.leaveReview}</h2>
       <fieldset>
         <legend className="mb-1 text-sm font-medium">{t.orders.rating}</legend>
         <div className="flex gap-1">

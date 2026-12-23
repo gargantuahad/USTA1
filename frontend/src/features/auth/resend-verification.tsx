@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
 
@@ -18,7 +19,7 @@ export function ResendVerification({ email }: { email: string }) {
         {t.auth.resend}
       </Button>
       {resend.isSuccess ? <FormMessage tone="success">{t.auth.resent}</FormMessage> : null}
-      <FormMessage>{resend.error?.message}</FormMessage>
+      <FormMessage>{errorText(resend.error, t)}</FormMessage>
     </div>
   );
 }

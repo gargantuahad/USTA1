@@ -59,6 +59,7 @@ export function OrderChat({ order, userId }: { order: Order; userId: number }) {
         )}
       </ol>
       <form
+        aria-label={t.orders.messages}
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();

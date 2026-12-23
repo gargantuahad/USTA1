@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { ADMIN_SECTIONS, AdminPage, type AdminSection } from "@/views/admin";
+import { AdminPage } from "@/views/admin";
+import { isAdminSection } from "@/views/admin/server";
 import { getDictionary, isLocale } from "@/shared/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/admin/[[...section]]">): Promise<Metadata> {
@@ -15,6 +16,6 @@ export default async function Page({ params }: PageProps<"/[lang]/admin/[[...sec
   const { section } = await params;
   const name = section?.[0] ?? "moderation";
   // Notifications link to /admin/disputes/<id>: the disputes tab lists every open dispute.
-  if (!(ADMIN_SECTIONS as readonly string[]).includes(name)) notFound();
-  return <AdminPage section={name as AdminSection} />;
+  if (!isAdminSection(name)) notFound();
+  return <AdminPage section={name} />;
 }

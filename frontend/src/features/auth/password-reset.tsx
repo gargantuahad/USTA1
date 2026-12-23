@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -35,7 +36,7 @@ export function ForgotPasswordForm() {
           <Field label={t.auth.email} htmlFor="forgot-email">
             <Input id="forgot-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <FormMessage>{submit.error?.message}</FormMessage>
+          <FormMessage>{errorText(submit.error, t)}</FormMessage>
           <Button type="submit" className="w-full" disabled={submit.isPending}>{t.auth.sendLink}</Button>
         </form>
       )}
@@ -71,7 +72,7 @@ export function ResetPasswordForm() {
           <Field label={t.auth.newPassword} htmlFor="reset-password" hint={t.auth.passwordHint}>
             <Input id="reset-password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          <FormMessage>{submit.error?.message}</FormMessage>
+          <FormMessage>{errorText(submit.error, t)}</FormMessage>
           <Button type="submit" className="w-full" disabled={submit.isPending}>{t.auth.resetButton}</Button>
         </form>
       )}

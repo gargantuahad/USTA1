@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { login, LoginError } from "@/entities/session";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { safeRedirect } from "@/shared/lib/safe-redirect";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -50,7 +51,7 @@ export function LoginForm() {
         <Field label={t.auth.password} htmlFor="login-password">
           <Input id="login-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        {unverified ? <FormMessage tone="info">{t.auth.unverified}</FormMessage> : <FormMessage>{submit.error?.message}</FormMessage>}
+        {unverified ? <FormMessage tone="info">{t.auth.unverified}</FormMessage> : <FormMessage>{errorText(submit.error, t)}</FormMessage>}
         <Button type="submit" className="w-full" disabled={submit.isPending}>{t.auth.loginButton}</Button>
       </form>
       {unverified ? <ResendVerification email={email.trim()} /> : null}

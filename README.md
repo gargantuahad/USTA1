@@ -2,7 +2,7 @@
 
 A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging) for Kazakhstan and Central Asia.
 
-> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The frontend is still the Next.js starter page.
+> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kazakh and English.
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -14,7 +14,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase and [ROADMA
 ## Prerequisites
 
 - Python 3.12
-- Node.js 20 or newer, and npm
+- Node.js 22 or newer, and npm
 - PostgreSQL 16 (a local install, or Docker as shown below)
 
 ## Database
@@ -78,11 +78,36 @@ venv/bin/alembic upgrade head
 ```bash
 cd frontend
 npm ci
-cp .env.example .env.local
+cp .env.example .env.local   # API_URL points at the backend above
 npm run dev
 ```
 
-The app runs on http://localhost:3000. Other scripts: `npm run lint` and `npm run build`.
+The site runs on http://localhost:3000 and redirects to a language: `/ru`, `/kk` or `/en`.
+See [frontend/README.md](frontend/README.md) for the code layout and scripts.
+
+**Demo data.** To click around with sample accounts and gigs, seed a local database (this
+refuses to run on staging or production):
+
+```bash
+cd backend
+DEMO_PASSWORD='choose-one' venv/bin/python -m app.cli seed-demo
+```
+
+This creates `buyer@demo.usta.kz` and `seller@demo.usta.kz` with that password, four
+categories and four published gigs. Add an admin with `app.cli create-admin`. New sign-ups
+need email confirmation: without SMTP settings the confirmation link is printed in the API log.
+Payments use the built-in fake provider: its checkout page has "Pay" and "Decline" buttons.
+
+**End-to-end tests.** Playwright drives a real browser through buying, paying, delivering,
+reviewing, moderation and a dispute. Start the API and the site on a seeded database, then:
+
+```bash
+cd frontend
+npx playwright install chromium            # once
+E2E_BASE_URL=http://localhost:3000 E2E_PASSWORD='choose-one' E2E_ADMIN_PASSWORD='admin-password' npm run test:e2e
+```
+
+CI runs the same tests against a fresh database and the production build on every push.
 
 ## Repository layout
 
@@ -102,7 +127,11 @@ backend/
   alembic/              migrations
   tests/                pytest suite (needs PostgreSQL)
   main.py               FastAPI app
+  scripts/              export_openapi.py (schema for the frontend's typed client)
 frontend/
-  src/app/              Next.js App Router
-  src/components/ui/    shadcn/ui components
+  src/app/              Next.js routes (every page under [lang]/)
+  src/views, widgets, features, entities, shared
+                        Feature-Sliced Design layers (see frontend/README.md)
+  e2e/                  Playwright browser tests
+  openapi.json          the API schema the typed client is generated from
 ```

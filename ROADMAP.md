@@ -12,7 +12,7 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 | Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
 | Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
 | Order and escrow logic | 🟡 Checkout, signed webhooks, double-entry ledger, refunds, payouts, worker, daily reconciliation (Phase 3), all against a **fake provider**. No real money moves until a provider is connected | Pick a provider |
-| Frontend | ⚪ Starter page only. UI kit installed. 0 product screens | Not started |
+| Frontend | 🟡 Whole marketplace UI in ru/kk/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens; unit and browser tests in CI | Image upload (Phase 5), Kazakh review by a native speaker |
 | Tests / CI / deploy | 🟡 49 backend tests incl. an authorization matrix and the full state-machine table; CI with Postgres and Redis; no deploy yet | In progress |
 | Dependencies | 🟡 Backend pinned in `requirements*.txt`. Frontend has 27 npm advisories (3 critical, including `next`) | Fix early |
 
@@ -69,7 +69,7 @@ The `.pyc` files mentioned in the first version of this document no longer hold 
 | S8 | ✅ *Fixed in Phase 2.* 🟠 | No rate limiting or lockout on login, registration or messaging. The `RATE_LIMIT_*` settings exist but are not used. | `config.py` |
 | S9 | 🟡 *Phase 2: URLs must be https, without credentials, and can be limited to `MEDIA_ALLOWED_HOSTS`. A real upload pipeline is still Phase 5.* 🟠 | Attachment, gallery and avatar URLs are free-form strings with no upload pipeline. That opens the door to stored-XSS links (`javascript:`), tracking pixels and phishing. | `schemas/*` |
 | S10 | ✅ *Fixed in Phase 1.* 🟠 | Pagination has no upper bound (`limit=10_000_000` is accepted) on orders, messages and gig search. `MAX_LIMIT` is defined but never used. Request lists such as tags and FAQ are also unbounded. | [schemas/order.py:119](backend/app/schemas/order.py#L119), [schemas/message.py:49](backend/app/schemas/message.py#L49) |
-| S11 | 🟠 | Frontend dependencies: `npm audit` reports 27 advisories (3 critical, 16 high). This includes **`next@16.2.11` itself** (RCE advisories in image optimization). Most of the rest come from the `shadcn` CLI being listed as a *runtime* dependency. | `frontend/package.json` |
+| S11 | ✅ *Fixed in Phase 4: `next@16.5.3`, unused packages removed, `npm audit` reports 0.* 🟠 | Frontend dependencies: `npm audit` reports 27 advisories (3 critical, 16 high). This includes **`next@16.2.11` itself** (RCE advisories in image optimization). Most of the rest come from the `shadcn` CLI being listed as a *runtime* dependency. | `frontend/package.json` |
 | S12 | ✅ *Fixed in Phase 1.* 🟡 | The seller's reply to a review is sent as a query parameter, so it ends up in access logs. Review edits change `rating` without recomputing the aggregates. | [reviews.py:283](backend/app/api/v1/endpoints/reviews.py#L283) |
 | S13 | ✅ *Fixed in Phase 2.* 🟡 | No security headers, no trusted-host check, and `/docs` plus OpenAPI are exposed publicly. | `main.py` |
 
@@ -196,29 +196,32 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 
 **Exit:** ✅ in test mode, pay → deliver → approve → payout and pay → dispute → partial refund both run end to end, and the ledger reconciles to zero (`backend/tests/test_payments.py`). Outstanding: the real provider and the legal pages.
 
-### Phase 4: Frontend MVP (5–8 weeks; can start after Phase 1)
+### Phase 4: Frontend MVP ✅ done 2026-12-23 (staging run still to do)
 
 **Foundation**
-- [ ] Upgrade `next` to a patched release. Move `shadcn` to devDependencies, remove the unused `@radix-ui/*` packages, and set `allowJs: false`.
-- [ ] Set up the Feature-Sliced Design folders (`app`, `pages`, `widgets`, `features`, `entities`, `shared`) and lint the layer boundaries.
-- [ ] A **typed API client generated from FastAPI's OpenAPI** (for example `openapi-typescript` with `openapi-fetch`), regenerated in CI so the contract never drifts.
-- [ ] Auth: login, registration, email verification, password reset, token refresh, and route protection. Choose same-site domains or a Next proxy for the refresh cookie.
-- [ ] i18n with Russian and Kazakh (and English if needed), plus KZT money formatting.
+- [x] `next@16.5.3`, `shadcn` moved to devDependencies, unused `@radix-ui/*`, axios and zustand removed, `allowJs: false`, Node 22. `npm audit`: 0 advisories.
+- [x] Feature-Sliced Design (`app`, `views` (FSD "pages": Next reserves `src/pages`), `widgets`, `features`, `entities`, `shared`), with the layer boundaries enforced by ESLint.
+- [x] A typed API client generated from FastAPI's OpenAPI (`openapi-typescript` + `openapi-fetch`). CI fails if `frontend/openapi.json` or the generated types drift from the backend.
+- [x] Auth: sign-up, email confirmation, sign-in, password reset and change, token refresh, route guards. The browser calls the API through a same-origin `/api/v1` rewrite, so the HttpOnly refresh cookie is first-party; the access token lives in memory only, and refreshes are serialized across tabs (Web Locks) so token rotation never trips reuse detection.
+- [x] i18n: Russian, Kazakh and English under `/ru`, `/kk`, `/en`, chosen from the last visit or the browser; KZT money formatting. *The Kazakh text needs a native speaker's review.*
 
-**Screens, in priority order**
-1. Home, category browsing and search with filters (server-rendered for SEO).
-2. Gig page with packages, reviews and seller card.
-3. Checkout and payment return pages.
-4. Order page: timeline, messages, delivery, revision, approval, dispute.
-5. Seller: gig creation wizard (with image upload via presigned URLs to S3-compatible storage), "My gigs", orders, earnings.
-6. Buyer: orders and favorites. Notifications for both.
-7. Admin: moderation queue, disputes, users.
+**Screens**
+1. [x] Home, categories, search with filters (server-rendered, shareable URLs).
+2. [x] Gig page with packages, reviews, seller, favorites; unpublished gigs previewable by their seller and admins.
+3. [x] Checkout and return: order → provider checkout (fake provider page for now) → order page that waits for the webhook.
+4. [x] Order page: status, payment, deliver, revision, accept, cancel, dispute, chat (polling), review.
+5. [x] Seller: create gig (images as links for now), my gigs with submit/pause/resume, earnings and payouts. *Image upload via presigned URLs needs object storage: Phase 5.*
+6. [x] Buyer: orders, favorites. Notifications for everyone, with an unread badge.
+7. [x] Admin: moderation queue, disputes (refund, release, partial refund), users (suspend, reactivate), finance (books reconciliation, failed refund retries).
 
 **Quality**
-- [ ] Component and unit tests (Vitest with Testing Library), plus Playwright end-to-end tests for: sign up → create gig → buy → deliver → approve → review.
-- [ ] Accessibility pass (axe), Lighthouse budget, metadata, sitemap and Open Graph images for gig pages.
+- [x] Unit tests (Vitest): money, search filters, order actions, redirects, errors, and dictionary completeness for every language.
+- [x] Playwright browser tests in CI against the real API, a fresh database and the production build: search → sign-up → buy → pay → deliver → chat → accept → review → earnings → new gig → moderation → books balance, and pay → dispute → partial refund.
+- [x] Metadata per page, canonical and language alternates, Open Graph for gig pages, live sitemap, robots.txt (indexing only when `ALLOW_INDEXING=true`).
+- [ ] Accessibility audit with axe and a Lighthouse budget. *Forms are labelled and the browser tests find everything by its accessible name, but no automated audit runs yet.*
+- [ ] Content-Security-Policy for the site (needs nonces with Next.js; Phase 6 security review).
 
-**Exit:** the end-to-end happy path passes against staging.
+**Exit:** ✅ the end-to-end happy path passes in CI. Outstanding: run it against staging once Phase 5 creates one.
 
 ### Phase 5: Production infrastructure (1–2 weeks)
 

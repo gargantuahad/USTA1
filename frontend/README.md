@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Usta web app
 
-## Getting Started
+Next.js 16 (App Router) + TypeScript + Tailwind CSS 4 + shadcn/ui (Base UI). Setup and the
+end-to-end tests are described in the [main README](../README.md#frontend).
 
-First, run the development server:
+## Layout (Feature-Sliced Design)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+src/
+  app/        Next.js routes only: params, metadata, and one view per page ([lang]/...)
+  views/      page compositions (FSD's "pages" layer; Next reserves src/pages)
+  widgets/    big self-contained blocks: header, gig details, order chat
+  features/   user actions: order a gig, order actions, favorites, auth forms, create gig
+  entities/   business objects: session, gig cards, order status
+  shared/     api client and generated types, i18n, ui kit, small libs
+  proxy.ts    language prefix redirects (/x -> /ru/x)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+A layer imports only from layers below it, and slices of one layer don't import each other.
+ESLint enforces this (`eslint.config.mjs`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Rules of thumb
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **API types are generated.** After a backend change: `python -m scripts.export_openapi` in
+  `backend/`, then `npm run api:generate` here. CI fails if either is stale.
+- **Data:** public pages (home, search, gig) render on the server with `shared/api/server.ts`
+  and no user session. Signed-in pages are client components using `shared/api` (`api`), which
+  adds the access token and refreshes it on a 401.
+- **Tokens:** the access token lives in memory only; the refresh token is an HttpOnly cookie
+  scoped to `/api/v1/auth`. Never store tokens in `localStorage`.
+- **Text:** every visible string comes from `shared/i18n/dictionaries` (ru is the source; a unit
+  test checks kk and en have the same keys and placeholders).
+- **Money** arrives in tiyn; show it with `formatMoney`, read input with `parseMoney`.
+- **Server components** must not import values (constants, functions) from `"use client"`
+  modules: they arrive as client references. Put shared constants in plain modules.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| | |
+|---|---|
+| `npm run dev` | development server |
+| `npm run lint` / `npm run typecheck` | ESLint (with layer rules) / TypeScript |
+| `npm test` | unit tests (Vitest) |
+| `npm run test:e2e` | browser tests (Playwright), against a running site and API |
+| `npm run api:generate` | regenerate `src/shared/api/schema.d.ts` from `openapi.json` |
+| `npm run build` | production build |

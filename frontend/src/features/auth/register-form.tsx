@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -81,7 +82,7 @@ export function RegisterForm() {
         <Field label={t.auth.password} htmlFor="reg-password" hint={t.auth.passwordHint}>
           <Input id="reg-password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={form.password} onChange={set("password")} aria-describedby="reg-password-hint" />
         </Field>
-        <FormMessage>{submit.error?.message}</FormMessage>
+        <FormMessage>{errorText(submit.error, t)}</FormMessage>
         <Button type="submit" className="w-full" disabled={submit.isPending}>{t.auth.registerButton}</Button>
       </form>
     </AuthCard>

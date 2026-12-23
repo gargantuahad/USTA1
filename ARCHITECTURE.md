@@ -22,7 +22,9 @@ Rules
 - Never use JavaScript.
 - Always use TypeScript.
 - Use functional React components.
-- Follow Feature-Sliced Design. (Not set up yet: `frontend/src` still has the default layout. See ROADMAP.md, Phase 4.)
+- Follow Feature-Sliced Design (`app > views > widgets > features > entities > shared`; ESLint enforces the boundaries). See `frontend/README.md`.
+- The frontend calls the API only through the generated, typed client (`frontend/src/shared/api`). Regenerate it after every API change; CI fails on drift.
+- Every visible string is translated (ru, kk, en). Access tokens live in memory only, never in browser storage.
 - Every API endpoint must be typed.
 - Every component must have strict typing.
 - The database schema changes only through Alembic migrations.

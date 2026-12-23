@@ -43,6 +43,7 @@ const kk: Dictionary = {
     confirm: "Растау",
     close: "Жабу",
     optional: "міндетті емес",
+    tooManyRequests: "Әрекет тым көп. Бірнеше минут күтіп, қайталап көріңіз.",
   },
   home: {
     heroTitle: "Кез келген тапсырмаға шебер табыңыз",

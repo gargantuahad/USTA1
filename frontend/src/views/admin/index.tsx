@@ -9,10 +9,9 @@ import { cn } from "@/shared/lib/utils";
 import { DisputesTab } from "./disputes";
 import { FinanceTab } from "./finance";
 import { ModerationTab } from "./moderation";
+import { ADMIN_SECTIONS, type AdminSection } from "./sections";
 import { UsersTab } from "./users";
 
-export const ADMIN_SECTIONS = ["moderation", "disputes", "users", "finance"] as const;
-export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 
 function Admin({ section }: { section: AdminSection }) {
   const { t, href } = useI18n();
