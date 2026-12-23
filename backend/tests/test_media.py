@@ -82,8 +82,9 @@ def test_transparency_is_kept() -> None:
         b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
         b"GIF89a<script>alert(1)</script>",
         png()[:60],  # cut short
+        b"II*\x00\x08\x00\x00\x00" + b"\x00" * 64,  # TIFF: a format Pillow knows but we do not take
     ],
-    ids=["text", "svg", "fake-gif", "truncated"],
+    ids=["text", "svg", "fake-gif", "truncated", "tiff"],
 )
 def test_anything_but_an_image_is_refused(data: bytes) -> None:
     with pytest.raises(MediaError):

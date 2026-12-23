@@ -24,7 +24,9 @@ from app.domain.user import Profile
 from app.infrastructure.storage import get_storage
 from app.utils.time import utcnow
 
-ALLOWED_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "GIF"})
+# Only these decoders ever see an upload: every other format Pillow knows (TIFF, PSD, ...) is
+# refused without being parsed, which keeps their bugs out of reach.
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP", "GIF")
 # Decoded size limit. A small compressed file can expand to gigabytes (a "decompression bomb").
 MAX_PIXELS = 40_000_000
 # Uploaded but never attached (or no longer used) files are deleted after this long.
@@ -48,7 +50,7 @@ def process_image(data: bytes, max_side: int) -> ProcessedImage:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as source:
+            with Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS) as source:
                 if source.format not in ALLOWED_FORMATS:
                     raise MediaError("Unsupported image format: use JPEG, PNG, WebP or GIF")
                 if source.width * source.height > MAX_PIXELS:

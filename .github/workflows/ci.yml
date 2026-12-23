@@ -52,7 +52,11 @@ jobs:
       - name: Known vulnerabilities in dependencies
         run: |
           pip install pip-audit==2.10.1
-          pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off
+          # Accepted, with the reason; remove each line once a fixed release is out.
+          #   CVE-2026-137940: Pillow ImageMath divide/modulo on 32-bit images (from TIFF files).
+          #   We never use ImageMath and decode only JPEG, PNG, WebP and GIF. No fix released yet.
+          pip-audit -r requirements.txt -r requirements-dev.txt --progress-spinner off \
+            --ignore-vuln CVE-2026-137940
       - name: Lint
         run: |
           ruff check .
