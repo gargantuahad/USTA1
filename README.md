@@ -9,7 +9,7 @@ A freelance services marketplace (gigs, packages, orders with escrow, reviews, m
 | API | FastAPI, SQLAlchemy 2 (async), Alembic, PostgreSQL | [`backend/`](backend) |
 | Web | Next.js 16 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui | [`frontend/`](frontend) |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase, [ROADMAP.md](ROADMAP.md) for the audit and the plan to production, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, releases, backups and capacity.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase, [ROADMAP.md](ROADMAP.md) for the audit and the plan to production, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, releases, backups and capacity, and [docs/PYTHONANYWHERE.md](docs/PYTHONANYWHERE.md) for the low-cost pilot on PythonAnywhere.
 
 ## Everything at once, with Docker
 
@@ -148,7 +148,8 @@ frontend/
                         Feature-Sliced Design layers (see frontend/README.md)
   e2e/                  Playwright browser tests
   openapi.json          the API schema the typed client is generated from
-ops/                    backup.sh and restore-drill.sh (see docs/DEPLOYMENT.md)
+ops/                    backup.sh and restore-drill.sh (see docs/DEPLOYMENT.md); pythonanywhere/ start scripts
 docs/DEPLOYMENT.md      configuration, releases and rollback, backups, capacity
+docs/PYTHONANYWHERE.md  the pilot on PythonAnywhere: no Docker, Redis or point-in-time recovery
 docker-compose.yml      the whole stack locally, from the production images
 ```

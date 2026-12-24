@@ -144,6 +144,7 @@ def test_production_settings_are_checked() -> None:
         {"POSTGRES_PASSWORD": "postgres"},
         {"ALLOWED_HOSTS": "*"},
         {"RATE_LIMIT_BACKEND": "memory"},
+        {"RATE_LIMIT_BACKEND": "memory", "WEB_CONCURRENCY": 2},  # each process would count alone
         {"SMTP_HOST": None},
         {"PAYMENT_WEBHOOK_SECRET": "short"},
         {"FRONTEND_URL": "http://usta.kg"},  # uploads would be served over plain http
@@ -155,6 +156,8 @@ def test_production_settings_are_checked() -> None:
     with pytest.raises(ValidationError, match="cannot be 'fake' in production"):
         _deployed(ENVIRONMENT="production")
     assert _deployed(ENABLE_DOCS=True).docs_enabled
+    # A single API process may keep the counters in memory (PythonAnywhere has no Redis).
+    assert _deployed(RATE_LIMIT_BACKEND="memory", WEB_CONCURRENCY=1).RATE_LIMIT_BACKEND == "memory"
 
 
 def test_local_settings_get_a_secret_key() -> None:

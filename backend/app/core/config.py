@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     # X-Forwarded-For header is believed. Without this every user shares one rate-limit
     # bucket (the proxy's address); with too much, clients can pick their own address.
     TRUSTED_PROXIES: Annotated[list[str] | str, BeforeValidator(parse_list)] = ["127.0.0.1", "::1"]
+    # Only for an API served on a unix socket behind the host's proxies (PythonAnywhere; see
+    # app/api/unix_socket_proxy.py), where there is no proxy address to check: how many proxies
+    # append to X-Forwarded-For on the way in. The client is that many entries from the right.
+    # 0 turns it off.
+    UNIX_SOCKET_PROXY_HOPS: int = Field(default=0, ge=0, le=10)
 
     # Database
     POSTGRES_SERVER: str = "localhost"
@@ -142,6 +147,9 @@ class Settings(BaseSettings):
     # API runs as several processes or machines so they share the counters.
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_BACKEND: Literal["memory", "redis"] = "memory"
+    # How many API processes run (uvicorn reads WEB_CONCURRENCY too). Outside local/test the
+    # "memory" backend is allowed only when this says 1: one process, one set of counters.
+    WEB_CONCURRENCY: int | None = Field(default=None, ge=1)
 
     # Payments. "fake" is a built-in stand-in for development and tests: it signs webhooks like
     # a real provider but moves no money. Production refuses to start with it.
@@ -209,8 +217,10 @@ class Settings(BaseSettings):
             problems.append("POSTGRES_PASSWORD must not be a development default")
         if "*" in self.ALLOWED_HOSTS:
             problems.append("ALLOWED_HOSTS must list the real host names")
-        if self.RATE_LIMIT_BACKEND != "redis":
-            problems.append("RATE_LIMIT_BACKEND must be 'redis'")
+        if self.RATE_LIMIT_BACKEND != "redis" and self.WEB_CONCURRENCY != 1:
+            problems.append(
+                "RATE_LIMIT_BACKEND must be 'redis' unless the API runs one process (WEB_CONCURRENCY=1)"
+            )
         if not self.SMTP_HOST:
             problems.append("SMTP_HOST must be set so verification emails are sent")
         if len(self.PAYMENT_WEBHOOK_SECRET) < 32:

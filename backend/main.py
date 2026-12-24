@@ -9,6 +9,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api import observability
 from app.api.observability import HostCheckMiddleware, RequestContextMiddleware
+from app.api.unix_socket_proxy import UnixSocketProxyMiddleware
 from app.api.v1.api import api_router
 from app.core.config import settings
 from app.core.logging import configure_logging
@@ -85,6 +86,9 @@ app.add_middleware(RequestContextMiddleware)
 # request comes from a trusted proxy (the web app's /api/v1 rewrite, the load balancer). Rate
 # limits and logs then see the user, not the proxy.
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=list(settings.TRUSTED_PROXIES))
+# The same for an API on a unix socket, whose connections have no address to check.
+if settings.UNIX_SOCKET_PROXY_HOPS:
+    app.add_middleware(UnixSocketProxyMiddleware, hops=settings.UNIX_SOCKET_PROXY_HOPS)
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 app.include_router(observability.router)

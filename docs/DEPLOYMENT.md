@@ -4,6 +4,9 @@ How the pieces fit, what to set, how to release and roll back, and how to check 
 work. Hosting is not chosen yet (see "Before the first deploy"), so commands are written for
 plain Docker; translate them to whatever the host provides.
 
+For the low-cost pilot on PythonAnywhere (no Docker, no Redis, no point-in-time recovery) see
+[PYTHONANYWHERE.md](PYTHONANYWHERE.md).
+
 ## What runs
 
 ```

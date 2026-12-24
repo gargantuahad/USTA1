@@ -239,6 +239,7 @@ Everything that does not depend on the hosting choice is done; [docs/DEPLOYMENT.
 - [x] Backups: `ops/backup.sh`, and `ops/restore-drill.sh`, which restores into a scratch database, migrates it, checks the books and cleans up (rehearsed on a test database, failure cases included).
 - [x] Release, rollback (previous image, never `alembic downgrade`; expand/contract migrations) and client-address rules documented.
 - [ ] **Hosting** (owner's decision): managed Postgres with point-in-time recovery, Redis, object storage with a CDN or one server with a volume, email, Sentry account. Check data-residency rules first (Phase 3).
+  - 2026-12-24: the pilot goes on PythonAnywhere's EU site (about €21.45 a month). Code and guide are ready ([docs/PYTHONANYWHERE.md](docs/PYTHONANYWHERE.md)). Still to do: create the account and domain, deploy, and run the checks in its step 8. It has no point-in-time recovery (hourly dumps instead) and no Redis (one API process).
 - [ ] Staging and production environments, secrets in a secret store, CD (build → migrate → deploy) on the chosen host.
 - [ ] Alerts: `/ready`, 5xx rate, latency, worker errors, books reconciliation; an outside uptime check.
 - [ ] Frontend errors and CSP violation reports to Sentry; metrics beyond logs (queue depth, webhook failures).
