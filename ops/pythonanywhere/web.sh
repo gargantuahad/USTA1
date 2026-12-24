@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
-# PythonAnywhere website command for the web app (docs/PYTHONANYWHERE.md):
+# The web app on a unix socket, started by site.sh (docs/PYTHONANYWHERE.md).
 #
-#   pa website create --domain example.kg \
-#     --command '/home/USERNAME/USTA1/ops/pythonanywhere/web.sh ${DOMAIN_SOCKET}'
-#
-# Serves the build from `npm run build` on the unix socket PythonAnywhere gives the site, with
-# Node from nvm. API_URL, SITE_URL and ALLOW_INDEXING come from frontend/.env.production.local.
+# Serves the build from `npm run build` with a Node 22 that nvm installed, or else the
+# system's Node. Next reads SITE_URL and ALLOW_INDEXING from frontend/.env.production.local;
+# variables that are already set, such as API_URL from site.sh, win.
 set -euo pipefail
 socket=${1:?usage: web.sh <unix socket path>}
 cd "$(dirname "$0")/../../frontend"
-export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
-set +u # nvm.sh reads unset variables
-# shellcheck source=/dev/null
-. "$NVM_DIR/nvm.sh"
-set -u
-if [[ -f .env.production.local ]]; then
-  set -a
-  # shellcheck source=/dev/null
-  . ./.env.production.local
-  set +a
-fi
+home=~ # from the user database when HOME is not set
+for node_bin in "${NVM_DIR:-$home/.nvm}"/versions/node/v22.*/bin; do
+  if [[ -x $node_bin/node ]]; then PATH=$node_bin:$PATH; fi
+done
 export NODE_ENV=production
 exec node socket-server.mjs "$socket"

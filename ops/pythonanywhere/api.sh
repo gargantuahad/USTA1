@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PythonAnywhere website command for the API (docs/PYTHONANYWHERE.md):
+# PythonAnywhere website command for the API as a website of its own. Normally site.sh runs it beside
+# the web app; this is the fallback if that is not possible there (docs/PYTHONANYWHERE.md, step 8):
 #
 #   pa website create --domain api.example.kg \
 #     --command '/home/USERNAME/USTA1/ops/pythonanywhere/api.sh ${DOMAIN_SOCKET}'
