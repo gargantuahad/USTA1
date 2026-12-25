@@ -107,6 +107,7 @@ class RequestContextMiddleware:
                         "status": status,
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                         "client": client[0] if client else None,
+                        "host": Headers(scope=scope).get("host"),
                     },
                 )
 
