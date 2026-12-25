@@ -40,10 +40,12 @@ The build runs the migrations and adds missing starter categories
 work with the version that is still running. To release on every push to `main` instead, connect
 the repository under Settings > Git (this needs Vercel's app on the GitHub account).
 
-**Go back** to the previous version. The database stays as it is:
+**Go back** to the previous version (the second address in the list; tried on 2026-12-25, it takes a
+few seconds). The database stays as it is. The free plan can only go back one version:
 
 ```bash
-vercel rollback
+vercel ls usta-kg --prod
+vercel rollback https://usta-…vercel.app
 ```
 
 After a rollback Vercel no longer switches to new releases by itself: follow the next
@@ -104,7 +106,8 @@ mistake found the next day, so take a copy before each release and once a week. 
 personal data: keep it encrypted and never in this public repository.
 
 ```bash
-vercel env run -e production -- sh -c 'docker run --rm -e U="$DATABASE_URL_UNPOOLED" postgres:18 sh -c "pg_dump --format=custom --no-owner \"\$U\""' > usta-$(date +%F).dump
+vercel env run -e production -- sh -c 'docker run --rm -e PGHOST="$PGHOST_UNPOOLED" -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE=require postgres:18 pg_dump --format=custom --no-owner' > usta-$(date +%F).dump
 ```
 
-`ops/restore-drill.sh` checks such a file (it needs PostgreSQL 18's tools for this database).
+`ops/restore-drill.sh` checks such a file (it needs PostgreSQL 18's tools for this database). This has
+been rehearsed on a local database, not yet with a copy of the live one.

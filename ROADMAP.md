@@ -246,7 +246,7 @@ Everything that does not depend on the hosting choice is done; [docs/DEPLOYMENT.
 - [ ] Alerts on 5xx rate and latency (needs the paid host or Sentry).
 - [x] Browser errors, server rendering errors and CSP violations under Admin > Errors; queue depth, failed payment events and job runs under Admin > Overview.
 
-**Exit:** staging matches production. A backup restore and a rollback have each been performed once **on the real hosting** (the drill script is ready).
+**Exit:** staging matches production. A backup restore and a rollback have each been performed once **on the real hosting** (rollback: done on Vercel 2026-12-25; restore: the drill script is ready).
 
 ### Phase 6: Launch readiness (1–2 weeks)
 

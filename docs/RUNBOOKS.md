@@ -10,7 +10,8 @@ What to do when something goes wrong. Start at **Admin > Overview**: red tiles n
    `/ready` fails: the database.
 2. Check the host's status pages (vercel-status.com, neonstatus.com) and the plan's usage: a free
    plan over its limit is paused.
-3. If it started with a release, go back to the previous version (`vercel rollback`), then look for
+3. If it started with a release, go back to the previous version ("Go back" in
+   [VERCEL.md](VERCEL.md)), then look for
    the cause.
 4. If it lasts more than 15 minutes, tell users where they already talk to you.
 
