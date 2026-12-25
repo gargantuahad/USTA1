@@ -9,9 +9,8 @@ import { errorText } from "@/shared/lib/error-text";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
+import { ReasonAction } from "@/shared/ui/reason-action";
 import { Skeleton } from "@/shared/ui/skeleton";
-
-import { ReasonAction } from "./reason-action";
 
 const KEY = ["admin", "moderation"];
 

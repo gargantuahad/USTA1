@@ -117,6 +117,11 @@ async def test_dispute_resolution(client: AsyncClient, market: Market, db: Async
 
     refunds = (await db.execute(select(Refund.amount).order_by(Refund.id))).scalars().all()
     assert refunds == [1500000, 500000]
+    # Both sides are told the outcome and the admin's explanation.
+    for side in ("buyer", "seller"):
+        notices = (await client.get(f"{API}/notifications", headers=market.h[side])).json()["items"]
+        told = [n["params"]["reason"] for n in notices if n["type"] == "dispute_resolved"]
+        assert sorted(told) == ["Half", "Seller did not deliver", "Work matches the brief"]
     # Seller earned 1,350,000 on the released order and 900,000 on the partial one.
     assert await ledger.balance(db, ledger.seller_payable(market.seller.id)) == -(1350000 + 900000)
     assert await ledger.balance(db, ledger.REVENUE) == -(150000 + 100000)

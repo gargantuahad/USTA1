@@ -1,11 +1,9 @@
 # Deploying Usta
 
 How the pieces fit, what to set, how to release and roll back, and how to check that backups
-work. Hosting is not chosen yet (see "Before the first deploy"), so commands are written for
-plain Docker; translate them to whatever the host provides.
-
-For the low-cost pilot on PythonAnywhere (no Docker, no Redis, no point-in-time recovery) see
-[PYTHONANYWHERE.md](PYTHONANYWHERE.md).
+work. The pilot runs on Vercel's free plan, which has its own guide: [VERCEL.md](VERCEL.md). This
+page is for the full setup with real payments, whose host is not chosen yet (see "Before the first
+deploy"), so commands are written for plain Docker; translate them to whatever the host provides.
 
 ## What runs
 
@@ -149,11 +147,9 @@ one. The API takes it from `X-Forwarded-For`, but only when the request comes fr
   balancer. A visitor who reached the web app directly could send any `X-Forwarded-For` and have
   it passed on and trusted.
 
-Known limit for Phase 6: mobile carriers in Kyrgyzstan put many customers behind one address
-(carrier NAT), and the login limit (10 tries per 5 minutes) counts per address only, so at busy
-times unrelated people on one carrier address could lock each other out. Watch for 429s on
-`/auth/login` during the beta. The fix is a per-account limit for failed passwords, with a
-looser per-address one.
+Mobile carriers in Kyrgyzstan put many customers behind one address (carrier NAT). Sign-ins are
+therefore limited loosely per address (60 per 5 minutes) and strictly per account: 10 wrong
+passwords per address and 50 in total within 15 minutes. Watch for 429s on `/auth/login`.
 
 ## Health checks, logs and errors
 
@@ -175,8 +171,9 @@ looser per-address one.
   reporting problems (the books do not balance: stop payouts and investigate). An uptime check on
   `https://usta.kg/ru` from outside the host.
 
-Still to do: frontend errors in Sentry (`frontend/src/instrumentation.ts` only logs server
-errors), CSP violation reports, and metrics beyond logs (queue depth, webhook failures).
+Without Sentry, **Admin > Errors** lists unhandled errors of the API, the site's server and
+visitors' browsers, and what the content policy blocked, grouped and kept for a month. **Admin >
+Overview** shows failed payment events, waiting refunds and payouts, and when each job last ran.
 
 ## Database
 

@@ -12,11 +12,11 @@ USTA1 is meant to be a services marketplace with gigs, packages, orders with esc
 | Data model and migration | ✅ Three migrations; `alembic check` finds no drift; check constraints on money and ratings | Done |
 | Auth | ✅ Email verification, password reset, rotating refresh tokens with reuse detection, rate limits (Phase 2). Needs a real email provider | Done in code |
 | Order and escrow logic | 🟡 Checkout, signed webhooks, double-entry ledger, refunds, payouts, worker, daily reconciliation (Phase 3), all against a **fake provider**. No real money moves until a provider is connected | Pick a provider |
-| Frontend | 🟡 Whole marketplace UI in ru/ky/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens, image upload; unit, browser and accessibility tests in CI | Kyrgyz review by a native speaker, translatable category names |
-| Tests / CI / deploy | 🟡 Docker images and a Compose stack; CI runs the browser tests against them. JSON logs, health checks, Sentry hooks, load test, backup and restore drill (Phase 5) | Choose hosting, then staging and production |
+| Frontend | 🟡 Whole marketplace UI in ru/ky/en (Phase 4): search, gig pages, ordering and test payments, order chat, seller and admin screens, image upload; unit, browser and accessibility tests in CI | Kyrgyz review by a native speaker |
+| Tests / CI / deploy | 🟡 Docker images and a Compose stack; CI runs the browser tests against them. JSON logs, health checks, Sentry hooks, load test, backup and restore drill (Phase 5) | Test pilot live on Vercel; a paid host before real payments |
 | Dependencies | ✅ All pinned; `pip-audit`, `npm audit` and Dependabot in CI. One accepted Pillow advisory (unused code path, no fix released) | Done |
 
-**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → ~~fix security and the order state machine~~ (done) → integrate payments (code done; provider to choose) → ~~build the frontend MVP~~ (done) → set up infrastructure (code done; hosting to choose) → private beta.
+**Recommended order:** ~~recover the lost files~~ (done) → ~~make the API boot~~ (done) → ~~fix security and the order state machine~~ (done) → integrate payments (code done; provider to choose) → ~~build the frontend MVP~~ (done) → set up infrastructure (test pilot live on Vercel) → private beta.
 
 **Rough effort:** about **3 to 5 months for one full-time developer** (details in each phase). The frontend and payments are the two largest pieces.
 
@@ -137,7 +137,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] Add `backend/requirements.txt` (exact pins from the current venv) and `.env.example` for both apps.
 - [x] Root `README.md` covering how to run Postgres, the API and the frontend locally.
 - [x] Update `ARCHITECTURE.md` to match reality (Next 16, Python 3.12, Feature-Sliced Design not set up yet).
-- [ ] Commit.
+- [x] Commit.
 
 **Exit:** ✅ `alembic upgrade head` succeeds on an empty database, and a fresh venv built from `requirements.txt` imports the models.
 
@@ -181,7 +181,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 **Tests (definition of done)**
 - [x] An **authorization matrix**: every route is classified as public or lists who must be refused, and a test fails when a new route is not classified.
 - [x] The **state-machine table**: every (state × action × actor) combination, plus concurrent approve/approve and approve/dispute, and racing idempotent checkouts.
-- [ ] **Review the OWASP ASVS Level 1 checklist** with a human before launch. The code covers the authentication, session, access-control and input-validation items above, but nobody has gone through the checklist line by line yet.
+- [ ] **Review the OWASP ASVS Level 1 checklist** with a human before launch. A self-check by area is done, with the open points marked ([docs/SECURITY-CHECKLIST.md](docs/SECURITY-CHECKLIST.md)); an independent review is still needed.
 
 **Exit:** ✅ the authorization matrix and state-machine suites are green. Outstanding: an email provider and the ASVS review.
 
@@ -192,7 +192,7 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] A double-entry **ledger** (`ledger_accounts`, `ledger_entries`): escrow, platform revenue, seller balances, pending refunds and payouts. Every journal must sum to zero. Full and partial refunds, payouts after `ESCROW_HOLD_DAYS`, integer math only, fee rate in config.
 - [x] Background worker (`python -m app.worker`, no extra infrastructure: PostgreSQL advisory locks keep each job single-instance): expire unpaid orders, auto-complete after `AUTO_RELEASE_DAYS`, late-delivery notices, send refunds and payouts with retries, and a daily reconciliation that alerts admins. Admins can list failed refunds and retry them.
 - [ ] Reconciliation **against the provider's settlement reports**: needs a real provider (a TODO in `reconcile_books`).
-- [ ] Legal pages (public offer or terms, privacy policy, refund policy). **Check Kyrgyzstan's personal-data law with a local lawyer**: whether the platform must register as a personal-data holder, and whether users' data may be stored or processed outside the country. The answer decides where the database is hosted (Phase 5). Also check how sellers' income is taxed and what that means for payouts.
+- [ ] Legal pages (terms, privacy, refunds): drafts are on the site in all three languages, marked as not reviewed (`frontend/src/views/info/content/`). **A lawyer must approve them. Also check Kyrgyzstan's personal-data law with a local lawyer**: whether the platform must register as a personal-data holder, and whether users' data may be stored or processed outside the country. The answer decides where the database is hosted (Phase 5). Also check how sellers' income is taxed and what that means for payouts.
 
 **Exit:** ✅ in test mode, pay → deliver → approve → payout and pay → dispute → partial refund both run end to end, and the ledger reconciles to zero (`backend/tests/test_payments.py`). Outstanding: the real provider and the legal pages.
 
@@ -204,16 +204,16 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] A typed API client generated from FastAPI's OpenAPI (`openapi-typescript` + `openapi-fetch`). CI fails if `frontend/openapi.json` or the generated types drift from the backend.
 - [x] Auth: sign-up, email confirmation, sign-in, password reset and change, token refresh, route guards. The browser calls the API through a same-origin `/api/v1` rewrite, so the HttpOnly refresh cookie is first-party; the access token lives in memory only, and refreshes are serialized across tabs (Web Locks) so token rotation never trips reuse detection.
 - [x] i18n: Russian, Kyrgyz and English under `/ru`, `/ky`, `/en`, chosen from the last visit or the browser; prices in som (KGS), shown as "3 000 сом" because most fonts lack the new ⃀ sign. *The Kyrgyz text needs a native speaker's review.* (Kazakh was dropped for the pilot; it is in git history for the Kazakhstan launch.)
-- [ ] Category names are stored in one language (Russian), so the Kyrgyz and English pages show them in Russian. Make them translatable in the API (a name per language).
+- [x] Everything the API says is translated: category names, notifications, emails and error messages. Tests fail when a new message has no translation.
 
 **Screens**
 1. [x] Home, categories, search with filters (server-rendered, shareable URLs).
 2. [x] Gig page with packages, reviews, seller, favorites; unpublished gigs previewable by their seller and admins.
 3. [x] Checkout and return: order → provider checkout (fake provider page for now) → order page that waits for the webhook.
 4. [x] Order page: status, payment, deliver, revision, accept, cancel, dispute, chat (polling), review.
-5. [x] Seller: create gig with image upload (Phase 5), my gigs with submit/pause/resume, earnings and payouts.
+5. [x] Seller: create and edit gigs with image upload, see why a gig was sent back, my gigs with submit/pause/resume, earnings and payouts.
 6. [x] Buyer: orders, favorites. Notifications for everyone, with an unread badge.
-7. [x] Admin: moderation queue, disputes (refund, release, partial refund), users (suspend, reactivate), finance (books reconciliation, failed refund retries).
+7. [x] Admin: overview, reports, categories, audit log, error log, moderation queue, disputes (refund, release, partial refund), users (suspend, reactivate), finance (books reconciliation, failed refund retries).
 
 **Quality**
 - [x] Unit tests (Vitest): money, search filters, order actions, redirects, errors, and dictionary completeness for every language.
@@ -221,10 +221,10 @@ The estimates assume **one full-time developer**. Phases 2–3 (backend) and Pha
 - [x] Metadata per page, canonical and language alternates, Open Graph for gig pages, live sitemap, robots.txt (indexing only when `ALLOW_INDEXING=true`).
 - [x] Accessibility: the browser tests run axe (WCAG 2.2 A and AA plus best practices) on every screen, in every language and on a phone viewport; nothing is exempted. Fixed on the way: contrast, unnamed controls, heading order, label/text mismatches.
 - [x] Lighthouse budget in CI for the public pages (median of 3 runs): performance ≥ 80, accessibility, best practices and SEO ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, TBT ≤ 300 ms. Locally they score 89–100 on performance and 100 on the rest.
-- [x] Content-Security-Policy with a fresh nonce per page (`frontend/src/shared/lib/csp.ts`): no inline or third-party scripts, no framing. The browser tests fail on any CSP violation and check that injected markup cannot run script. *Violation reports to Sentry: still to do (Phase 5 list).*
+- [x] Content-Security-Policy with a fresh nonce per page (`frontend/src/shared/lib/csp.ts`): no inline or third-party scripts, no framing. The browser tests fail on any CSP violation and check that injected markup cannot run script. Violations are reported to Admin > Errors.
 - [x] Found by the browser tests: behind the web app's `/api/v1` proxy, the API saw one address for all users, so everyone shared one rate-limit bucket. The API now trusts `X-Forwarded-For` only from `TRUSTED_PROXIES`.
 
-**Exit:** ✅ the end-to-end happy path, the accessibility audit and the Lighthouse budget pass in CI. Outstanding: run them against staging once there is one, a native speaker's review of the Kyrgyz text, and translatable category names.
+**Exit:** ✅ the end-to-end happy path, the accessibility audit and the Lighthouse budget pass in CI. Outstanding: a native speaker's review of the Kyrgyz text.
 
 ### Phase 5: Production infrastructure ✅ code done 2026-12-24 (hosting, staging and production still to do)
 
@@ -239,21 +239,24 @@ Everything that does not depend on the hosting choice is done; [docs/DEPLOYMENT.
 - [x] Backups: `ops/backup.sh`, and `ops/restore-drill.sh`, which restores into a scratch database, migrates it, checks the books and cleans up (rehearsed on a test database, failure cases included).
 - [x] Release, rollback (previous image, never `alembic downgrade`; expand/contract migrations) and client-address rules documented.
 - [ ] **Hosting** (owner's decision): managed Postgres with point-in-time recovery, Redis, object storage with a CDN or one server with a volume, email, Sentry account. Check data-residency rules first (Phase 3).
-  - 2026-12-24: the pilot goes on PythonAnywhere's EU site (about €17 a month). Code and guide are ready ([docs/PYTHONANYWHERE.md](docs/PYTHONANYWHERE.md)). Still to do: create the account, deploy, and run the checks in its step 8. It has no point-in-time recovery (hourly dumps instead) and no Redis (one API process).
-- [ ] Staging and production environments, secrets in a secret store, CD (build → migrate → deploy) on the chosen host.
-- [ ] Alerts: `/ready`, 5xx rate, latency, worker errors, books reconciliation; an outside uptime check.
-- [ ] Frontend errors and CSP violation reports to Sentry; metrics beyond logs (queue depth, webhook failures).
+  - 2026-12-25: the **test pilot runs free on Vercel** with a Neon database and Vercel Blob for images: <https://usta-kg.vercel.app> ([docs/VERCEL.md](docs/VERCEL.md)). The free plan forbids commercial use, so real payments need Vercel Pro or another host. (PythonAnywhere, prepared the day before, was dropped.)
+- [x] Staging: the Vercel pilot, with secrets in Vercel and migrations run by its build.
+- [ ] Production environment on a paid plan, once there is a payment provider.
+- [x] An hourly uptime check from GitHub Actions that emails the owner; admins are notified when the books do not balance; errors and late jobs show in the admin area.
+- [ ] Alerts on 5xx rate and latency (needs the paid host or Sentry).
+- [x] Browser errors, server rendering errors and CSP violations under Admin > Errors; queue depth, failed payment events and job runs under Admin > Overview.
 
 **Exit:** staging matches production. A backup restore and a rollback have each been performed once **on the real hosting** (the drill script is ready).
 
 ### Phase 6: Launch readiness (1–2 weeks)
 
 - [ ] A private beta with a few real sellers and buyers on real (small) payments.
-- [ ] Runbooks for payment incidents, a stuck order, dispute handling and data deletion requests.
-- [ ] Trust and safety: report buttons, keyword filters for contact-info leakage in messages, admin audit log.
-- [ ] Support channel, status page, product analytics (privacy-respecting).
+- [x] Runbooks for payment incidents, stuck orders, disputes, reports and data deletion requests ([docs/RUNBOOKS.md](docs/RUNBOOKS.md)), with a command that erases an account.
+- [x] Trust and safety: report buttons, contact details hidden in messages, admin audit log.
+- [ ] Support channel: the help page is ready; set `SUPPORT_CONTACT` (owner). Pilot numbers are in Admin > Overview, without tracking. No status page yet.
 - [ ] Final security review: re-run the authorization matrix, an external pen test if budget allows, and secret rotation.
-- [ ] Login limits per account for failed passwords, with a looser per-address limit: mobile carriers put many customers behind one address (carrier NAT).
+- [x] Login limits per account for failed passwords, with a looser per-address limit: mobile carriers put many customers behind one address (carrier NAT).
+- [ ] Before real money: a second sign-in factor for admins, and refusing passwords from known leaks.
 - [ ] Rerun the load test on the production servers and set `WEB_CONCURRENCY` and the pool sizes from it.
 
 **Go-live checklist:** zero open 🔴 findings · CI green · backups verified · on-call alerts reach a human · legal pages live · PSP in live mode.

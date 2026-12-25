@@ -145,6 +145,18 @@ test("the admin approves the gig and the books balance", async ({ browser }) => 
   expect(await cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
 });
 
+test("the admin takes a published gig down", async ({ browser }) => {
+  const page = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru");
+  await page.goto(`/ru/search?query=${encodeURIComponent(gigTitle)}`);
+  await page.getByRole("link", { name: gigTitle }).click();
+  await page.getByRole("button", { name: "Снять с публикации" }).click();
+  await page.getByLabel("Причина отклонения").fill("Чужие работы");
+  await page.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(page.getByRole("button", { name: "Снять с публикации" })).toHaveCount(0);
+  await page.goto(`/ru/search?query=${encodeURIComponent(gigTitle)}`);
+  await expect(page.getByRole("link", { name: gigTitle })).toHaveCount(0);
+});
+
 test("a dispute ends in a partial refund", async ({ browser }) => {
   const buyer = await signIn(browser, BUYER, PASSWORD);
   const disputed = await orderAndPay(buyer, "Спорный заказ");
@@ -165,6 +177,8 @@ test("a dispute ends in a partial refund", async ({ browser }) => {
 
   await buyer.reload();
   await expect(buyer.getByText("Частичный возврат")).toBeVisible();
+  await buyer.goto("/ru/notifications");
+  await expect(buyer.getByText(/Пояснение администратора: Половина работы/).first()).toBeVisible();
   await admin.getByRole("link", { name: "Финансы" }).click();
   await expect(admin.getByText("Книги сходятся")).toBeVisible();
 });

@@ -13,7 +13,7 @@ import { GigImage } from "./gig-image";
 export function GigCard({ gig, lang, t }: { gig: GigListItem; lang: Locale; t: Dictionary }) {
   return (
     <Card className="gap-0 overflow-hidden p-0 transition-shadow hover:shadow-md">
-      <Link href={localePath(lang, `/gigs/${gig.id}`)} className="flex h-full flex-col">
+      <Link href={localePath(lang, `/gigs/${gig.id}`)} prefetch={false} className="flex h-full flex-col">
         <GigImage src={gig.main_image} alt="" className="aspect-[4/3] w-full" />
         <div className="flex flex-1 flex-col gap-2 p-3">
           <span className="text-muted-foreground text-xs">{gig.seller.full_name}</span>

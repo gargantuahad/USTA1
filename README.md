@@ -2,14 +2,14 @@
 
 A freelance services marketplace (gigs, packages, orders with escrow, reviews, messaging). The pilot launches in **Kyrgyzstan** (prices in som, Russian and Kyrgyz), followed by other CIS countries.
 
-> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kyrgyz and English.
+> **Status: early development.** The API runs and is tested end to end (auth, orders, escrow, refunds, payouts, moderation, admin tools), but it is **not connected to a real payment provider yet**: a built-in fake provider stands in (see [ROADMAP.md](ROADMAP.md), Phase 3). A test version runs at <https://usta-kg.vercel.app>. The web app covers the whole marketplace (search, gig pages, ordering and paying, order chat, seller and admin screens) in Russian, Kyrgyz and English.
 
 | Part | Stack | Folder |
 |---|---|---|
 | API | FastAPI, SQLAlchemy 2 (async), Alembic, PostgreSQL | [`backend/`](backend) |
 | Web | Next.js 16 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui | [`frontend/`](frontend) |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase, [ROADMAP.md](ROADMAP.md) for the audit and the plan to production, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, releases, backups and capacity, and [docs/PYTHONANYWHERE.md](docs/PYTHONANYWHERE.md) for the low-cost pilot on PythonAnywhere.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the rules of the codebase, [ROADMAP.md](ROADMAP.md) for the audit and the plan to production, [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for configuration, releases, backups and capacity, [docs/VERCEL.md](docs/VERCEL.md) for the free pilot on Vercel, [docs/RUNBOOKS.md](docs/RUNBOOKS.md) for what to do when something goes wrong, and [docs/SECURITY-CHECKLIST.md](docs/SECURITY-CHECKLIST.md) for the security self-check.
 
 ## Everything at once, with Docker
 
@@ -135,7 +135,7 @@ backend/
     core/config.py      settings, read from backend/.env
     core/security.py    password hashing (argon2) and JWTs
     application/        business rules: order state machine, ledger, payments
-    infrastructure/     email, payment providers, file storage (local or S3)
+    infrastructure/     email, payment providers, file storage (local, S3 or Vercel Blob)
     worker.py           background jobs
     db/                 engine, session, base model
   alembic/              migrations
@@ -148,8 +148,9 @@ frontend/
                         Feature-Sliced Design layers (see frontend/README.md)
   e2e/                  Playwright browser tests
   openapi.json          the API schema the typed client is generated from
-ops/                    backup.sh and restore-drill.sh (see docs/DEPLOYMENT.md); pythonanywhere/ start scripts
+ops/                    backup.sh and restore-drill.sh (see docs/DEPLOYMENT.md)
 docs/DEPLOYMENT.md      configuration, releases and rollback, backups, capacity
-docs/PYTHONANYWHERE.md  the pilot on PythonAnywhere: no Docker, Redis or point-in-time recovery
+docs/VERCEL.md          the free pilot on Vercel (vercel.json): releases, settings, backups
+docs/RUNBOOKS.md        incidents: payments, stuck orders, disputes, reports, data deletion
 docker-compose.yml      the whole stack locally, from the production images
 ```

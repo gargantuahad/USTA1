@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.accounts import CannotErase, erase_account, find_account
 from app.application.auth_tokens import issue_user_token
 from app.application.emails import reset_link
 from app.application.ledger import reconcile
@@ -87,6 +88,19 @@ async def password_reset_link(email: str, lang: Language) -> str:
         token = await issue_user_token(db, user, TokenPurpose.RESET_PASSWORD)
         await db.commit()
         return reset_link(token, lang)
+
+
+async def erase_user(email: str) -> str:
+    async with async_session_maker() as db:
+        user = await find_account(db, email)
+        if user is None:
+            sys.exit(f"No account with the email {email}")
+        try:
+            await erase_account(db, user)
+        except CannotErase as problem:
+            sys.exit(f"Not erased: {problem}")
+        await db.commit()
+        return f"Erased account {user.id}"
 
 
 async def seed_demo(password: str) -> str:
@@ -206,6 +220,8 @@ def main(argv: list[str] | None = None) -> None:
     reset = commands.add_parser("reset-link", help="print a password reset link to give to its owner")
     reset.add_argument("email")
     reset.add_argument("--lang", choices=["ru", "ky", "en"], default="ru")
+    erase = commands.add_parser("erase-user", help="erase an account at its owner's request (for good)")
+    erase.add_argument("email")
     commands.add_parser("check-books", help="check the ledger against itself and the orders")
     args = parser.parse_args(argv)
 
@@ -217,6 +233,11 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "reset-link":
         print(asyncio.run(_with_engine(password_reset_link(args.email, args.lang))))
+
+    if args.command == "erase-user":
+        if input("This cannot be undone. Type the email again: ").strip() != args.email:
+            sys.exit("The addresses differ; nothing was changed")
+        print(asyncio.run(_with_engine(erase_user(args.email))))
 
     if args.command == "seed-demo":
         if settings.is_deployed:

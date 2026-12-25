@@ -412,6 +412,7 @@ async def resolve_dispute(
             party,
             "dispute_resolved",
             "Dispute Resolved",
-            f"The dispute on order #{order.id} was resolved: {outcome}",
+            f"The dispute on order #{order.id} was resolved: {outcome}. {resolution[:500]}",
             outcome=outcome.value,
+            reason=resolution[:500],
         )

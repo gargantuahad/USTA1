@@ -10,9 +10,8 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { ReasonAction } from "@/shared/ui/reason-action";
 import { Skeleton } from "@/shared/ui/skeleton";
-
-import { ReasonAction } from "./reason-action";
 
 export function UsersTab() {
   const { t } = useI18n();

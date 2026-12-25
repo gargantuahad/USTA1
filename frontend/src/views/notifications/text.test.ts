@@ -14,8 +14,9 @@ describe("notificationText", () => {
   it("fills in the data", () => {
     const refund = notificationText({ ...base, type: "refund_sent", params: { order: 5, amount: 150000, currency: "KGS" } }, ru, "ru");
     expect(refund.text.replace(/\s/g, " ")).toBe("Мы вернули 1 500 сом за заказ №5.");
-    const dispute = notificationText({ ...base, type: "dispute_resolved", params: { order: 5, outcome: "refund" } }, ru, "ru");
+    const dispute = notificationText({ ...base, type: "dispute_resolved", params: { order: 5, outcome: "refund", reason: "Работа не сдана" } }, ru, "ru");
     expect(dispute.text).toContain("деньги возвращены заказчику");
+    expect(dispute.text).toContain("Работа не сдана");
     const report = notificationText({ ...base, type: "report_to_review", params: { reason: "copied" } }, ru, "ru");
     expect(report.text).toBe("Причина: Чужая работа");
   });

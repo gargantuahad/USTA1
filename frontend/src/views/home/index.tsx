@@ -42,7 +42,9 @@ export async function HomePage({ lang }: { lang: Locale }) {
           <ul className="flex flex-wrap gap-2">
             {categories.data.map((category) => (
               <li key={category.id}>
-                <Link href={`${localePath(lang, "/search")}?category_id=${category.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {/* prefetch off, here, on the cards and in the footer: every link in view would cost the
+                    visitor's mobile data and a page render on the server. */}
+                <Link href={`${localePath(lang, "/search")}?category_id=${category.id}`} prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   {categoryName(category, lang)}
                 </Link>
               </li>

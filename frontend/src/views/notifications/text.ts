@@ -20,5 +20,7 @@ export function notificationText(
   const words: Record<string, string> = item.type === "report_to_review" ? { reason: t.report.reasons[values.reason as keyof typeof t.report.reasons] } : {};
   if (values.outcome) words.outcome = t.notifications.outcomes[values.outcome as keyof typeof t.notifications.outcomes];
   const text = fmt(template.text, { ...values, ...words });
-  return { title: template.title, text: /\{\w+\}/.test(template.text) && !Object.keys(values).length ? item.message : text };
+  // Data the text needs is missing (an old notification): show the API's own text.
+  const complete = [...template.text.matchAll(/\{(\w+)\}/g)].every(([, key]) => key && key in values);
+  return { title: template.title, text: complete ? text : item.message };
 }

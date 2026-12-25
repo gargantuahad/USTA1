@@ -1,5 +1,5 @@
 # Asks the live site for its health every hour. GitHub emails the repository's owner when a run
-# fails. Set the repository variable SITE_URL to switch it on (docs/VERCEL.md). GitHub pauses
+# fails. The repository variable SITE_URL overrides the address (docs/VERCEL.md). GitHub pauses
 # scheduled workflows after 60 days without a commit; it emails first.
 name: Uptime
 
@@ -12,11 +12,10 @@ permissions: {}
 
 jobs:
   check:
-    if: vars.SITE_URL != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      SITE_URL: ${{ vars.SITE_URL }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://usta-kg.vercel.app' }}
     steps:
       - name: API and database
         run: curl -fsS --retry 4 --retry-delay 15 --retry-all-errors --max-time 30 "$SITE_URL/ready"

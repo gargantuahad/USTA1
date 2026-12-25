@@ -24,7 +24,7 @@ from app.domain.user import User, UserStatus
 from app.infrastructure.email import DisabledEmailSender, get_email_sender
 from app.infrastructure.storage import VercelBlobStorage
 from app.utils.time import utcnow
-from tests.conftest import CapturingEmailSender, Market, auth_headers, create_user, place_order
+from tests.conftest import PASSWORD, CapturingEmailSender, Market, auth_headers, create_user, place_order
 
 API = settings.API_V1_STR
 
@@ -424,3 +424,49 @@ async def test_reactivation_without_email_verification(
     back = await client.post(f"{url}/reactivate", headers=market.h["admin"])
     assert back.json()["status"] == UserStatus.ACTIVE
     assert await auth_headers(client, "pilot@example.com")
+
+
+# --- Erasing an account ----------------------------------------------------------------------
+
+
+async def test_erasing_an_account(client: AsyncClient, market: Market, db: AsyncSession) -> None:
+    h = market.h
+    order = await place_order(client, market)
+    with pytest.raises(SystemExit, match=f"Order #{order['id']} is not finished"):
+        await cli.erase_user("buyer@example.com")
+
+    message = {"order_id": order["id"], "receiver_id": market.seller.id, "content": "Hello"}
+    assert (await client.post(f"{API}/messages", json=message, headers=h["buyer"])).status_code == 201
+    await client.post(
+        f"{API}/orders/{order['id']}/deliver", json={"delivery_message": "Done"}, headers=h["seller"]
+    )
+    approved = await client.post(f"{API}/orders/{order['id']}/approve", headers=h["buyer"])
+    assert approved.status_code == 200, approved.text
+    with pytest.raises(SystemExit, match="Earnings are still waiting"):
+        await cli.erase_user("seller@example.com")
+    with pytest.raises(SystemExit, match="Admin accounts"):
+        await cli.erase_user("admin@example.com")
+
+    reason = {"reason": "Checking the audit log"}
+    suspended = await client.post(
+        f"{API}/admin/users/{market.buyer.id}/suspend", json=reason, headers=h["admin"]
+    )
+    assert suspended.status_code == 200
+    assert await cli.erase_user("Buyer@example.com") == f"Erased account {market.buyer.id}"
+
+    assert (await client.get(f"{API}/auth/me", headers=h["buyer"])).status_code in (401, 403)
+    login = {"username": "buyer@example.com", "password": PASSWORD}
+    assert (await client.post(f"{API}/auth/login", data=login)).status_code == 401
+    # The seller keeps the order and the conversation, without the buyer's name.
+    kept = (await client.get(f"{API}/orders/{order['id']}", headers=h["seller"])).json()
+    assert kept["buyer"]["full_name"] == "Удалённый пользователь"
+    users = await client.get(f"{API}/admin/users?query=deleted-", headers=h["admin"])
+    assert [user["id"] for user in users.json()["items"]] == [market.buyer.id]
+    audit_log = (await client.get(f"{API}/admin/audit", headers=h["admin"])).text
+    assert "Checking the audit log" in audit_log and "buyer@example.com" not in audit_log
+    assert await cli.check_books()
+
+    # Someone who never sold anything: their gigs go too. The address can be used again.
+    await cli.erase_user("other@example.com")
+    again = {"email": "other@example.com", "password": "long-enough-password", "full_name": "New"}
+    assert (await client.post(f"{API}/auth/register", json=again)).status_code == 201

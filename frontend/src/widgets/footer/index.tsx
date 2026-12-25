@@ -15,7 +15,7 @@ export function Footer({ t, lang }: { t: Dictionary; lang: Locale }) {
         <ul className="flex flex-wrap gap-x-5 gap-y-2">
           {links.map(([path, label]) => (
             <li key={path}>
-              <Link href={localePath(lang, path)} className="hover:text-foreground hover:underline">{label}</Link>
+              <Link href={localePath(lang, path)} prefetch={false} className="hover:text-foreground hover:underline">{label}</Link>
             </li>
           ))}
         </ul>
