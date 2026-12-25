@@ -4,5 +4,5 @@
 # Preview builds have no database.
 set -eu
 [ "${VERCEL_ENV:-}" = "production" ] || exit 0
-python -m alembic upgrade head
+alembic upgrade head
 python -m app.cli seed-categories
