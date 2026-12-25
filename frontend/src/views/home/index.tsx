@@ -1,6 +1,7 @@
 import { SearchIcon } from "lucide-react";
 import Link from "next/link";
 
+import { categoryName } from "@/entities/category";
 import { GigGrid } from "@/entities/gig";
 import { serverApi } from "@/shared/api/server";
 import { getDictionary, localePath, type Locale } from "@/shared/i18n";
@@ -42,7 +43,7 @@ export async function HomePage({ lang }: { lang: Locale }) {
             {categories.data.map((category) => (
               <li key={category.id}>
                 <Link href={`${localePath(lang, "/search")}?category_id=${category.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  {category.name}
+                  {categoryName(category, lang)}
                 </Link>
               </li>
             ))}

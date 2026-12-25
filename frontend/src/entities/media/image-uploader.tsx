@@ -7,17 +7,21 @@ import { api } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
 import { Button } from "@/shared/ui/button";
 
+import { shrinkImage } from "./shrink";
+
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
-/** The API's UPLOAD_MAX_BYTES. Checked here first so nobody waits for a doomed upload. */
-export const MAX_UPLOAD_MB = 10;
+/** The largest file people may pick. Big ones are scaled down here before they are sent. */
+export const MAX_UPLOAD_MB = 20;
 
 type Problem = "tooLarge" | "notAnImage" | "failed";
 
 /** Send one file to the API, which checks it, strips its metadata and returns where it lives. */
 export async function uploadImage(file: File): Promise<{ url: string } | { problem: Problem }> {
   if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return { problem: "tooLarge" };
+  const image = await shrinkImage(file);
+  if (!image) return { problem: "notAnImage" };
   const { data, response } = await api.POST("/api/v1/media/images", {
-    body: file as unknown as string,
+    body: image as unknown as string,
     bodySerializer: (body) => body,
     headers: { "Content-Type": "application/octet-stream" },
   });

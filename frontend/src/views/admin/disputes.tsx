@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { api, unwrap, type Schemas } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { currencyUnit, formatMoney, parseMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -67,7 +68,7 @@ function ResolveForm({ dispute }: { dispute: Dispute }) {
         <Textarea id={`resolution-${dispute.id}`} required maxLength={2000} value={resolution} onChange={(e) => setResolution(e.target.value)} />
       </Field>
       <div className="sm:col-span-2">
-        <FormMessage>{problem ?? resolve.error?.message}</FormMessage>
+        <FormMessage>{problem ?? errorText(resolve.error, t)}</FormMessage>
         <Button type="submit" disabled={resolve.isPending}>{t.admin.resolve}</Button>
       </div>
     </form>
@@ -81,7 +82,7 @@ export function DisputesTab() {
     queryFn: async () => unwrap(await api.GET("/api/v1/admin/disputes", { params: { query: { status: "open", limit: 50 } } })),
   });
   if (disputes.isPending) return <Skeleton className="h-40 w-full" />;
-  if (disputes.isError) return <FormMessage>{disputes.error.message}</FormMessage>;
+  if (disputes.isError) return <FormMessage>{errorText(disputes.error, t)}</FormMessage>;
   if (!disputes.data.items.length) return <p className="text-muted-foreground py-8 text-center">{t.admin.noDisputes}</p>;
   return (
     <ul className="space-y-4">

@@ -3,8 +3,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ImageUploader } from "@/entities/media";
 import { api, unwrap, type Order } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -15,15 +17,15 @@ type TextAction = "deliver" | "revision" | "dispute" | "cancel";
 
 export const orderKey = (id: number) => ["order", id] as const;
 
-async function runAction(order: Order, action: TextAction | "approve", text: string, fallback: string) {
+async function runAction(order: Order, action: TextAction | "approve", text: string, attachments: string[], fallback: string) {
   const path = { params: { path: { order_id: order.id } } };
   switch (action) {
     case "approve":
       return unwrap(await api.POST("/api/v1/orders/{order_id}/approve", path), fallback);
     case "deliver":
-      return unwrap(await api.POST("/api/v1/orders/{order_id}/deliver", { ...path, body: { delivery_message: text } }), fallback);
+      return unwrap(await api.POST("/api/v1/orders/{order_id}/deliver", { ...path, body: { delivery_message: text, attachments } }), fallback);
     case "revision":
-      return unwrap(await api.POST("/api/v1/orders/{order_id}/revision", { ...path, body: { revision_message: text } }), fallback);
+      return unwrap(await api.POST("/api/v1/orders/{order_id}/revision", { ...path, body: { revision_message: text, attachments } }), fallback);
     case "dispute":
       return unwrap(await api.POST("/api/v1/orders/{order_id}/dispute", { ...path, body: { reason: text } }), fallback);
     case "cancel":
@@ -56,15 +58,18 @@ export function OrderActions({ order, side }: { order: Order; side: Side }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<TextAction | null>(null);
   const [text, setText] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const actions = availableActions(order, side);
 
   const act = useMutation({
-    mutationFn: (action: TextAction | "approve") => runAction(order, action, text.trim(), t.common.error),
+    mutationFn: (action: TextAction | "approve") => runAction(order, action, text.trim(), images, t.common.error),
     onSuccess: (updated) => {
       queryClient.setQueryData(orderKey(order.id), updated);
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       setOpen(null);
       setText("");
+      setImages([]);
+      void queryClient.invalidateQueries({ queryKey: [...orderKey(order.id), "messages"] });
     },
   });
 
@@ -121,13 +126,18 @@ export function OrderActions({ order, side }: { order: Order; side: Side }) {
           <Field label={labels[open].field} htmlFor="order-action-text" hint={labels[open].hint}>
             <Textarea id="order-action-text" required maxLength={open === "cancel" ? 1000 : open === "dispute" ? 2000 : 5000} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
           </Field>
+          {open === "deliver" || open === "revision" ? (
+            <Field label={`${t.orders.images} (${t.common.optional})`} htmlFor="order-action-images" hint={t.orders.filesHint}>
+              <ImageUploader id="order-action-images" value={images} onChange={setImages} />
+            </Field>
+          ) : null}
           <div className="flex gap-2">
             <Button type="submit" disabled={act.isPending}>{t.common.confirm}</Button>
             <Button type="button" variant="ghost" onClick={() => setOpen(null)}>{t.common.cancel}</Button>
           </div>
         </form>
       ) : null}
-      <FormMessage>{act.error?.message ?? pay.error?.message}</FormMessage>
+      <FormMessage>{errorText(act.error ?? pay.error, t)}</FormMessage>
     </section>
   );
 }

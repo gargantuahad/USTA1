@@ -19,6 +19,9 @@ export function contentSecurityPolicy(nonce: string, { dev = false, https = fals
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    // What the policy blocks shows up under Admin > Errors. (report-to, its successor, needs an
+    // absolute URL and is not in every browser yet.)
+    "report-uri /api/v1/csp-reports",
     ...(https ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }

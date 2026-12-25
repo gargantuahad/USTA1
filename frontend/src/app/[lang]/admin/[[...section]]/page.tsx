@@ -14,8 +14,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/admin/[[..
 
 export default async function Page({ params }: PageProps<"/[lang]/admin/[[...section]]">) {
   const { section } = await params;
-  const name = section?.[0] ?? "moderation";
-  // Notifications link to /admin/disputes/<id>: the disputes tab lists every open dispute.
+  const name = section?.[0] ?? "overview";
+  // Older notifications link to /admin/disputes/<id>: that tab lists every open dispute.
   if (!isAdminSection(name)) notFound();
   return <AdminPage section={name} />;
 }

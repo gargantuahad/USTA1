@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { api, unwrap } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
@@ -34,7 +35,7 @@ export function ModerationTab() {
   if (queue.isPending) return <Skeleton className="h-40 w-full" />;
   return (
     <div className="space-y-3">
-      <FormMessage>{decide.error?.message ?? queue.error?.message}</FormMessage>
+      <FormMessage>{errorText(decide.error ?? queue.error, t)}</FormMessage>
       {queue.data?.items.length ? (
         <ul className="divide-y rounded-xl border">
           {queue.data.items.map((gig) => (

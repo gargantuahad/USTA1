@@ -266,6 +266,7 @@ async def reconcile_books(provider: PaymentProvider) -> int:
                 type="reconciliation_failed",
                 title="Books Do Not Balance",
                 message="; ".join(report.problems)[:1000],
+                params={"count": len(report.problems)},
                 action_url="/admin/finance",
             )
         await db.commit()

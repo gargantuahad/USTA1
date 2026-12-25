@@ -45,8 +45,8 @@ export async function cspViolations(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? []);
 }
 
-// One signed-in page per account for the whole run: the API allows 10 sign-ins per 5 minutes
-// per address, and a returning user is restored from the refresh cookie anyway.
+// One signed-in page per account for the whole run: the API limits sign-ins per address, and a
+// returning user is restored from the refresh cookie anyway.
 const sessions = new Map<string, Page>();
 
 export async function signIn(browser: Browser, email: string, password: string, next = "/ru"): Promise<Page> {

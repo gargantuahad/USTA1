@@ -1,4 +1,5 @@
 import ipaddress
+import os
 import secrets
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import quote
@@ -56,9 +57,9 @@ class Settings(BaseSettings):
     # "json" (one object per line, for log platforms) is the default in staging and production.
     LOG_FORMAT: Literal["text", "json"] | None = None
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
-    # The build being run, e.g. the git commit (the Docker images set it). Shown by /health and
-    # attached to error reports.
-    RELEASE: str = "dev"
+    # The build being run, e.g. the git commit (the Docker images set it, and Vercel its own
+    # variable). Shown by /health and attached to error reports.
+    RELEASE: str = Field(default_factory=lambda: os.environ.get("VERCEL_GIT_COMMIT_SHA") or "dev")
     # Error reporting (app/core/sentry.py). Off when empty. Traces sample a share of requests
     # for performance data; 0 sends none.
     SENTRY_DSN: str | None = None

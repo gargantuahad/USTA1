@@ -56,6 +56,9 @@ test("public pages", async ({ page }) => {
     "/ru/login",
     "/ru/register",
     "/ru/forgot-password",
+    "/ru/help",
+    "/ky/legal/terms",
+    "/ru/legal/privacy",
     "/ru/no-such-page",
   ]);
 });
@@ -92,6 +95,9 @@ test.describe("signed-in pages", () => {
 
   test("admin", async ({ browser }) => {
     const page = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru/admin");
-    await auditAll(page, ["/ru/admin", "/ru/admin/disputes", "/ru/admin/users", "/ru/admin/finance"]);
+    await auditAll(page, [
+      "/ru/admin",
+      ...["moderation", "reports", "disputes", "users", "finance", "categories", "audit", "errors"].map((name) => `/ru/admin/${name}`),
+    ]);
   });
 });

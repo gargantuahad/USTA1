@@ -9,11 +9,15 @@ import { LeaveReview } from "@/features/leave-review";
 import { OrderActions, orderKey } from "@/features/order-actions";
 import { api, unwrap, type Order } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatDate } from "@/shared/lib/dates";
 import { formatMoney } from "@/shared/lib/money";
 import { FormMessage } from "@/shared/ui/field";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { OrderChat } from "@/widgets/order-chat";
+
+/** The reason the API gives when it cancels an order nobody paid for. */
+const NOT_PAID_IN_TIME = "Not paid in time";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -30,12 +34,13 @@ function OrderView({ orderId }: { orderId: number }) {
   const order = useQuery({
     queryKey: orderKey(orderId),
     queryFn: async () => unwrap(await api.GET("/api/v1/orders/{order_id}", { params: { path: { order_id: orderId } } })),
-    // Right after checkout the provider's webhook may still be on its way.
-    refetchInterval: (query) => ((query.state.data as Order | undefined)?.status === "pending_payment" ? 3_000 : false),
+    // Right after checkout the provider's webhook may still be on its way: ask for a minute.
+    refetchInterval: (query) =>
+      (query.state.data as Order | undefined)?.status === "pending_payment" && query.state.dataUpdateCount < 20 ? 3_000 : false,
   });
 
   if (order.isPending) return <Skeleton className="h-96 w-full" />;
-  if (order.isError) return <p role="alert" className="text-destructive py-12 text-center">{order.error.message}</p>;
+  if (order.isError) return <p role="alert" className="text-destructive py-12 text-center">{errorText(order.error, t)}</p>;
   const data = order.data;
   const userId = session.user?.id ?? 0;
   const side = data.buyer_id === userId ? "buyer" : data.seller_id === userId ? "seller" : null;
@@ -54,8 +59,12 @@ function OrderView({ orderId }: { orderId: number }) {
             <span className="text-muted-foreground text-sm">{t.orders.escrow[data.escrow_status]}</span>
           </div>
         </header>
-        {data.status === "pending_payment" && side === "buyer" ? <FormMessage tone="info">{t.orders.paymentReturned}</FormMessage> : null}
-        {data.cancellation_reason ? <FormMessage tone="info">{data.cancellation_reason}</FormMessage> : null}
+        {data.status === "pending_payment" && side === "buyer" ? <FormMessage tone="info">{t.orders.unpaidHint}</FormMessage> : null}
+        {data.cancellation_reason ? (
+          <FormMessage tone="info">
+            {data.cancellation_reason === NOT_PAID_IN_TIME ? t.orders.notPaidInTime : data.cancellation_reason}
+          </FormMessage>
+        ) : null}
         {side ? <OrderActions order={data} side={side} /> : null}
         {data.status === "completed" && side === "buyer" ? <LeaveReview orderId={data.id} /> : null}
         {data.requirements ? (

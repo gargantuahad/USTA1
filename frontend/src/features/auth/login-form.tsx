@@ -19,7 +19,8 @@ import { ResendVerification } from "./resend-verification";
 export function LoginForm() {
   const { t, href } = useI18n();
   const router = useRouter();
-  const next = safeRedirect(useSearchParams().get("next"), href("/"));
+  const wanted = useSearchParams().get("next");
+  const next = safeRedirect(wanted, href("/"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -34,7 +35,7 @@ export function LoginForm() {
       title={t.auth.loginTitle}
       footer={
         <>
-          {t.auth.noAccount} <Link href={href("/register")} className="text-primary font-medium underline underline-offset-4">{t.nav.register}</Link>
+          {t.auth.noAccount} <Link href={`${href("/register")}${wanted ? `?next=${encodeURIComponent(next)}` : ""}`} className="text-primary font-medium underline underline-offset-4">{t.nav.register}</Link>
         </>
       }
     >

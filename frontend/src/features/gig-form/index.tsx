@@ -1,13 +1,15 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { categoryName } from "@/entities/category";
 import { ImageUploader, MAX_UPLOAD_MB } from "@/entities/media";
-import { api, unwrap, type Schemas } from "@/shared/api";
+import { api, unwrap, type Gig, type Schemas } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
-import { currencyUnit, parseMoney } from "@/shared/lib/money";
+import { errorText } from "@/shared/lib/error-text";
+import { currencyUnit, parseMoney, toMajor } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
@@ -15,33 +17,65 @@ import { NativeSelect } from "@/shared/ui/native-select";
 import { Textarea } from "@/shared/ui/textarea";
 
 type PackageType = Schemas["PackageType"];
-type PackageDraft = { type: PackageType; title: string; description: string; price: string; days: string; revisions: string };
+type PackageDraft = { type: PackageType; title: string; description: string; price: string; days: string; revisions: string; features: string[] };
 const TYPES: PackageType[] = ["basic", "standard", "premium"];
 
-const emptyPackage = (type: PackageType): PackageDraft => ({ type, title: "", description: "", price: "", days: "3", revisions: "1" });
+const emptyPackage = (type: PackageType): PackageDraft => ({ type, title: "", description: "", price: "", days: "3", revisions: "1", features: [] });
 
 /** Split "a, b,c" or one-per-line text into trimmed, non-empty, unique items. */
 export function splitList(text: string, separator: RegExp): string[] {
   return [...new Set(text.split(separator).map((item) => item.trim()).filter(Boolean))];
 }
 
-export function CreateGigForm() {
+function packageDrafts(gig: Gig): PackageDraft[] {
+  return gig.packages
+    .filter((pkg) => pkg.is_active !== false)
+    .sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type))
+    .map((pkg) => ({
+      type: pkg.type,
+      title: pkg.title,
+      description: pkg.description,
+      price: toMajor(pkg.price),
+      days: String(pkg.delivery_time_days),
+      revisions: String(pkg.revisions ?? 0),
+      features: pkg.features ?? [],
+    }));
+}
+
+/** Creates a gig, or edits `gig`. */
+export function GigForm({ gig }: { gig?: Gig }) {
   const { t, href, lang } = useI18n();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const f = t.seller.form;
   const priceLabel = fmt(f.price, { currency: currencyUnit(lang) });
   const categories = useQuery({
     queryKey: ["categories"],
     queryFn: async () => unwrap(await api.GET("/api/v1/categories")),
   });
-  const [form, setForm] = useState({ title: "", short: "", description: "", category: "", days: "3", tags: "", requirements: "" });
-  const [images, setImages] = useState<string[]>([]);
-  const [packages, setPackages] = useState<PackageDraft[]>([emptyPackage("basic")]);
+  const [form, setForm] = useState({
+    title: gig?.title ?? "",
+    short: gig?.short_description ?? "",
+    description: gig?.description ?? "",
+    category: gig ? String(gig.category_id) : "",
+    days: String(gig?.delivery_time_days ?? 3),
+    tags: gig?.tags.join(", ") ?? "",
+    requirements: gig?.requirements ?? "",
+  });
+  const [images, setImages] = useState<string[]>(() => [...(gig?.images ?? [])].sort((a, b) => a.sort_order - b.sort_order).map((image) => image.url));
+  const [packages, setPackages] = useState<PackageDraft[]>(() => (gig ? packageDrafts(gig) : [emptyPackage("basic")]));
   const [problem, setProblem] = useState<string | null>(null);
 
-  const create = useMutation({
-    mutationFn: async (body: Schemas["GigCreate"]) => unwrap(await api.POST("/api/v1/gigs", { body }), t.common.error),
-    onSuccess: () => router.push(`${href("/seller/gigs")}?created=1`),
+  const save = useMutation({
+    mutationFn: async (body: Schemas["GigCreate"]) =>
+      gig
+        ? unwrap(await api.PATCH("/api/v1/gigs/{gig_id}", { params: { path: { gig_id: gig.id } }, body }), t.common.error)
+        : unwrap(await api.POST("/api/v1/gigs", { body }), t.common.error),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["gigs"] });
+      if (gig) queryClient.removeQueries({ queryKey: ["gig", gig.id] });
+      router.push(`${href("/seller/gigs")}?${gig ? "saved" : "created"}=1`);
+    },
   });
 
   function submit() {
@@ -52,7 +86,7 @@ export function CreateGigForm() {
       setProblem(`${priceLabel}: ${badPrice.price || "—"}`);
       return;
     }
-    create.mutate({
+    save.mutate({
       title: form.title.trim(),
       short_description: form.short.trim() || null,
       description: form.description.trim(),
@@ -68,6 +102,7 @@ export function CreateGigForm() {
         price: pkg.minor ?? 0,
         delivery_time_days: Number(pkg.days),
         revisions: Number(pkg.revisions),
+        features: pkg.features,
       })),
     });
   }
@@ -87,7 +122,11 @@ export function CreateGigForm() {
         submit();
       }}
     >
-      <h1 className="text-2xl font-semibold">{t.seller.newGig}</h1>
+      <h1 className="text-2xl font-semibold">{gig ? t.seller.editGig : t.seller.newGig}</h1>
+      {gig?.status === "rejected" && gig.rejection_reason ? (
+        <FormMessage>{fmt(t.seller.rejectedReason, { reason: gig.rejection_reason })}</FormMessage>
+      ) : null}
+      {gig?.status === "active" || gig?.status === "paused" ? <FormMessage tone="info">{t.seller.editHint}</FormMessage> : null}
       <div className="grid gap-4">
         <Field label={f.title} htmlFor="gig-title" hint={f.titleHint}>
           <Input id="gig-title" required minLength={5} maxLength={200} value={form.title} onChange={set("title")} />
@@ -97,7 +136,7 @@ export function CreateGigForm() {
             <NativeSelect id="gig-category" required value={form.category} onChange={set("category")}>
               <option value="">{f.chooseCategory}</option>
               {categories.data?.map((category) => (
-                <option key={category.id} value={category.id}>{category.name}</option>
+                <option key={category.id} value={category.id}>{categoryName(category, lang)}</option>
               ))}
             </NativeSelect>
           </Field>
@@ -162,8 +201,8 @@ export function CreateGigForm() {
         ) : null}
       </fieldset>
 
-      <FormMessage>{problem ?? create.error?.message}</FormMessage>
-      <Button type="submit" size="lg" disabled={create.isPending}>{f.create}</Button>
+      <FormMessage>{problem ?? errorText(save.error, t)}</FormMessage>
+      <Button type="submit" size="lg" disabled={save.isPending}>{gig ? f.saveChanges : f.create}</Button>
     </form>
   );
 }

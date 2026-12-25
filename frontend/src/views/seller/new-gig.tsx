@@ -1,12 +1,12 @@
 "use client";
 
 import { RequireAuth } from "@/entities/session";
-import { CreateGigForm } from "@/features/create-gig";
+import { GigForm } from "@/features/gig-form";
 
 export function NewGigPage() {
   return (
     <RequireAuth roles={["seller"]}>
-      <CreateGigForm />
+      <GigForm />
     </RequireAuth>
   );
 }

@@ -1,3 +1,4 @@
+import { categoryName } from "@/entities/category";
 import { GigGrid } from "@/entities/gig";
 import { serverApi } from "@/shared/api/server";
 import { fmt, getDictionary, localePath, type Locale } from "@/shared/i18n";
@@ -54,7 +55,7 @@ export async function SearchPage({ lang, searchParams }: { lang: Locale; searchP
             <NativeSelect id="f-category" name="category_id" defaultValue={filters.category_id ?? ""}>
               <option value="">{t.search.allCategories}</option>
               {categories.data?.map((category) => (
-                <option key={category.id} value={category.id}>{category.name}</option>
+                <option key={category.id} value={category.id}>{categoryName(category, lang)}</option>
               ))}
             </NativeSelect>
           </div>

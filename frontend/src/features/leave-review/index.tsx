@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -46,7 +47,7 @@ export function LeaveReview({ orderId }: { orderId: number }) {
       <Field label={t.orders.comment} htmlFor="review-comment">
         <Textarea id="review-comment" maxLength={2000} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
-      <FormMessage>{submit.error?.message}</FormMessage>
+      <FormMessage>{errorText(submit.error, t)}</FormMessage>
       <Button type="submit" disabled={submit.isPending}>{t.common.submit}</Button>
     </form>
   );

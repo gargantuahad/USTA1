@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RequireAuth } from "@/entities/session";
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { safeRedirect } from "@/shared/lib/safe-redirect";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -59,7 +60,7 @@ function FakeCheckout() {
             <Button variant="outline" onClick={() => pay.mutate("failed")} disabled={pay.isPending}>{t.checkout.decline}</Button>
           </div>
         )}
-        <FormMessage>{pay.error?.message}</FormMessage>
+        <FormMessage>{errorText(pay.error, t)}</FormMessage>
       </CardContent>
     </Card>
   );

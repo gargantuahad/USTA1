@@ -9,9 +9,9 @@ import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
 
 export function ResendVerification({ email }: { email: string }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const resend = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/v1/auth/resend-verification", { body: { email } }), t.common.error),
+    mutationFn: async () => unwrap(await api.POST("/api/v1/auth/resend-verification", { body: { email, lang } }), t.common.error),
   });
   return (
     <div className="space-y-2">

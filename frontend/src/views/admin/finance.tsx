@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatMoney } from "@/shared/lib/money";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
@@ -48,12 +49,12 @@ export function FinanceTab() {
             </dl>
           </>
         ) : (
-          <FormMessage>{books.error?.message}</FormMessage>
+          <FormMessage>{errorText(books.error, t)}</FormMessage>
         )}
       </section>
       <section aria-labelledby="refunds-title" className="space-y-2">
         <h2 id="refunds-title" className="text-lg font-semibold">{t.admin.refunds}</h2>
-        <FormMessage>{retry.error?.message}</FormMessage>
+        <FormMessage>{errorText(retry.error, t)}</FormMessage>
         {refunds.data?.items.length ? (
           <ul className="divide-y rounded-xl border">
             {refunds.data.items.map((refund) => (

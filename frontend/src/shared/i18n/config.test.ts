@@ -32,7 +32,8 @@ describe("helpers", () => {
   });
 });
 
-/** Every dictionary has the same keys and keeps the same {placeholders}. */
+/** Every dictionary has the same keys and keeps the same {placeholders}. English needs no
+ * translations of the API's messages. */
 function entries(value: unknown, prefix = ""): [string, string][] {
   if (typeof value === "string") return [[prefix, value]];
   return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
@@ -45,7 +46,7 @@ describe.each([
   ["en", en],
   ["ky", ky],
 ])("%s dictionary", (_, dictionary) => {
-  const source = new Map(entries(ru));
+  const source = new Map(entries(dictionary === en ? { ...ru, apiErrors: {} } : ru));
   const target = new Map(entries(dictionary));
   it("has every key", () => {
     expect([...target.keys()].sort()).toEqual([...source.keys()].sort());

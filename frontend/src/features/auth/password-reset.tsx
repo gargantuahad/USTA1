@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { useSiteInfo } from "@/entities/site";
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
 import { errorText } from "@/shared/lib/error-text";
@@ -15,14 +16,20 @@ import { Input } from "@/shared/ui/input";
 import { AuthCard } from "./auth-card";
 
 export function ForgotPasswordForm() {
-  const { t } = useI18n();
+  const { t, href, lang } = useI18n();
+  const site = useSiteInfo();
   const [email, setEmail] = useState("");
   const submit = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/api/v1/auth/forgot-password", { body: { email: email.trim() } }), t.common.error),
+    mutationFn: async () => unwrap(await api.POST("/api/v1/auth/forgot-password", { body: { email: email.trim(), lang } }), t.common.error),
   });
   return (
     <AuthCard title={t.auth.forgotTitle}>
-      {submit.isSuccess ? (
+      {site.data?.email_enabled === false ? (
+        <>
+          <FormMessage tone="info">{t.auth.emailOff}</FormMessage>
+          <Link href={href("/help")} className={buttonVariants({ className: "w-full" })}>{t.auth.toHelp}</Link>
+        </>
+      ) : submit.isSuccess ? (
         <FormMessage tone="success">{t.auth.linkSent}</FormMessage>
       ) : (
         <form

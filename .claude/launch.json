@@ -27,6 +27,15 @@
         "cd frontend && npx next build && cp -r .next/static .next/standalone/.next/ && API_URL=http://localhost:8010 SITE_URL=http://localhost:3010 ALLOW_INDEXING=true PORT=3010 HOSTNAME=127.0.0.1 node .next/standalone/server.js"
       ],
       "port": 3010
+    },
+    {
+      "name": "api-e2e",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && POSTGRES_DB=usta_e2e_test SMTP_HOST= FRONTEND_URL=http://localhost:3010 ENVIRONMENT=local venv/bin/uvicorn main:app --port 8010"
+      ],
+      "port": 8010
     }
   ]
 }

@@ -39,7 +39,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
           <Providers>
             <Header />
             <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
-            <Footer t={t} />
+            <Footer t={t} lang={lang} />
           </Providers>
         </I18nProvider>
       </body>

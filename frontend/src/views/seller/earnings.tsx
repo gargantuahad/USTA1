@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RequireAuth } from "@/entities/session";
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatDate } from "@/shared/lib/dates";
 import { formatMoney } from "@/shared/lib/money";
 import { Badge } from "@/shared/ui/badge";
@@ -36,7 +37,7 @@ function Earnings() {
       {balance.isPending ? (
         <Skeleton className="h-24 w-full" />
       ) : balance.isError ? (
-        <p role="alert" className="text-destructive">{balance.error.message}</p>
+        <p role="alert" className="text-destructive">{errorText(balance.error, t)}</p>
       ) : (
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {tiles.map(([label, amount]) => (

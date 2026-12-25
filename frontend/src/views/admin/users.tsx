@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { api, unwrap } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { FormMessage } from "@/shared/ui/field";
@@ -46,7 +47,7 @@ export function UsersTab() {
         <Input aria-label={t.admin.searchUsers} placeholder={t.admin.searchUsers} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-sm" />
         <Button type="submit" variant="outline">{t.home.searchButton}</Button>
       </form>
-      <FormMessage>{change.error?.message}</FormMessage>
+      <FormMessage>{errorText(change.error, t)}</FormMessage>
       {users.isPending ? (
         <Skeleton className="h-40 w-full" />
       ) : (
@@ -57,8 +58,8 @@ export function UsersTab() {
                 <p className="font-medium">{user.profile?.full_name ?? "—"}</p>
                 <p className="text-muted-foreground">{user.email}</p>
               </div>
-              <Badge variant="outline">{user.role}</Badge>
-              <Badge variant={user.status === "active" ? "secondary" : "destructive"}>{user.status}</Badge>
+              <Badge variant="outline">{t.admin.roles[user.role]}</Badge>
+              <Badge variant={user.status === "active" ? "secondary" : "destructive"}>{t.admin.userStatus[user.status]}</Badge>
               {user.role === "admin" ? null : user.status === "suspended" ? (
                 <Button size="sm" variant="outline" onClick={() => change.mutate({ id: user.id })} disabled={change.isPending}>
                   {t.admin.reactivate}

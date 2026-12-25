@@ -1,8 +1,10 @@
 import { StarIcon } from "lucide-react";
 
+import { categoryName } from "@/entities/category";
 import { GigImage } from "@/entities/gig";
 import { FavoriteButton } from "@/features/favorite-toggle";
 import { OrderPanel } from "@/features/order-gig";
+import { ReportButton } from "@/features/report";
 import type { Gig, Review } from "@/shared/api";
 import { fmt, type Dictionary, type Locale } from "@/shared/i18n";
 import { formatDate } from "@/shared/lib/dates";
@@ -24,7 +26,7 @@ export function GigDetails({ gig, reviews, lang, t }: { gig: Gig; reviews: Revie
       <div className="min-w-0 space-y-6">
         {gig.status !== "active" ? <FormMessage tone="info">{t.gig.preview}</FormMessage> : null}
         <header className="space-y-3">
-          <p className="text-muted-foreground text-sm">{gig.category.name}</p>
+          <p className="text-muted-foreground text-sm">{categoryName(gig.category, lang)}</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{gig.title}</h1>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="flex items-center gap-2">
@@ -112,6 +114,10 @@ export function GigDetails({ gig, reviews, lang, t }: { gig: Gig; reviews: Revie
             <p className="text-muted-foreground text-sm">{t.gig.noReviews}</p>
           )}
         </section>
+        <div className="flex flex-wrap items-start gap-2">
+          <ReportButton type="gig" id={gig.id} ownerId={gig.seller_id} />
+          <ReportButton type="user" id={gig.seller_id} ownerId={gig.seller_id} label={t.report.seller} />
+        </div>
       </div>
 
       <aside className="lg:sticky lg:top-20 lg:self-start">

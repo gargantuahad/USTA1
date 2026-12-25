@@ -12,6 +12,8 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 
+import { notificationText } from "./text";
+
 const KEY = ["notifications", "list"];
 
 function NotificationList() {
@@ -49,12 +51,13 @@ function NotificationList() {
           {list.data.items.map((item) => {
             // action_url is a site path from the API ("/orders/5"); show it in the current language.
             const target = item.action_url ? safeRedirect(item.action_url, "") : "";
+            const { title, text } = notificationText(item, t, lang);
             return (
               <li key={item.id} className={cn("flex gap-3 p-3", !item.is_read && "bg-primary/5")}>
                 <span aria-hidden className={cn("mt-2 size-2 shrink-0 rounded-full", item.is_read ? "bg-transparent" : "bg-primary")} />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{item.title}</p>
-                  <p className="text-muted-foreground text-sm">{item.message}</p>
+                  <p className="font-medium">{title}</p>
+                  <p className="text-muted-foreground text-sm">{text}</p>
                   <p className="text-muted-foreground mt-1 text-xs">{formatDate(item.created_at, lang, true)}</p>
                 </div>
                 {target ? (

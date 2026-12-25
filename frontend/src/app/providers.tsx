@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { bootstrapSession } from "@/entities/session";
+import { watchErrors } from "@/shared/lib/report-error";
 import { Toaster } from "@/shared/ui/toast";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void bootstrapSession();
+    return watchErrors();
   }, []);
 
   return (

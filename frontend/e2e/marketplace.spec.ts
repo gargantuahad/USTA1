@@ -40,14 +40,19 @@ test("the seller delivers", async ({ browser }) => {
   await expect(page.getByText("Сдан", { exact: true })).toBeVisible();
 
   const chat = page.getByRole("form", { name: "Переписка" });
-  await chat.getByLabel("Сообщение…").fill("Посмотрите, пожалуйста");
+  await chat.getByLabel("Сообщение…").fill("Посмотрите, пожалуйста. Мой номер 0555 123 456");
+  await page.locator("#chat-images").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: pngImage() });
+  await expect(chat.getByRole("img", { name: "Изображение 1" })).toBeVisible();
   await chat.getByRole("button", { name: "Отправить" }).click();
-  await expect(page.getByText("Посмотрите, пожалуйста")).toBeVisible();
+  await expect(page.getByText(/Посмотрите, пожалуйста/)).toBeVisible();
+  await expect(page.getByText("0555 123 456")).toHaveCount(0);
+  await expect(page.getByText(/Контакты скрыты/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Вложение 1" })).toBeVisible();
 });
 
 test("the buyer accepts the work and leaves a review", async ({ browser }) => {
   const page = await signIn(browser, BUYER, PASSWORD, orderUrl);
-  await expect(page.getByText("Посмотрите, пожалуйста")).toBeVisible();
+  await expect(page.getByText(/Посмотрите, пожалуйста/)).toBeVisible();
   await page.getByRole("button", { name: "Принять работу" }).click();
   await expect(page.getByText("Завершён")).toBeVisible();
   await expect(page.getByText("Выплачено исполнителю")).toBeVisible();
@@ -80,8 +85,47 @@ test("the seller sees the earnings and publishes a new gig", async ({ browser })
   await expect(row.getByText("На проверке")).toBeVisible();
 });
 
+test("the admin sends a gig back, the seller fixes it", async ({ browser }) => {
+  const admin = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru/admin/moderation");
+  const queued = admin.getByRole("listitem").filter({ hasText: gigTitle });
+  await queued.getByRole("button", { name: "Отклонить" }).click();
+  await queued.getByLabel("Причина отклонения").fill("Опишите сроки");
+  await queued.getByRole("button", { name: "Подтвердить" }).click();
+  await expect(queued).toHaveCount(0);
+
+  const seller = await signIn(browser, SELLER, PASSWORD, "/ru/notifications");
+  const notice = seller.getByRole("listitem").filter({ hasText: gigTitle }).first();
+  await expect(notice.getByText("Услугу нужно исправить")).toBeVisible();
+  await notice.getByRole("link", { name: "Открыть" }).click();
+  await expect(seller.getByText("Причина: Опишите сроки")).toBeVisible();
+  await seller.getByLabel("Подробное описание").fill("Нарисую иллюстрацию для книги, сайта или упаковки за три дня. Обсудим стиль.");
+  await seller.getByRole("button", { name: "Сохранить изменения" }).click();
+  await expect(seller.getByText("Изменения сохранены.")).toBeVisible();
+  const row = seller.getByRole("listitem").filter({ hasText: gigTitle });
+  await row.getByRole("button", { name: "Отправить на проверку" }).click();
+  await expect(row.getByText("На проверке")).toBeVisible();
+});
+
+test("a buyer reports a gig and the admin closes the report", async ({ browser }) => {
+  const buyer = await signIn(browser, BUYER, PASSWORD, "/ru/gigs/1");
+  await buyer.getByRole("button", { name: "Пожаловаться", exact: true }).click();
+  await buyer.getByLabel("Что не так?").selectOption({ label: "Чужая работа" });
+  await buyer.getByLabel(/Подробности/).fill(`Проверка ${gigTitle}`);
+  await buyer.getByRole("button", { name: "Отправить" }).click();
+  await expect(buyer.getByText("Спасибо, администратор проверит.")).toBeVisible();
+
+  const admin = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru/admin/reports");
+  const report = admin.getByRole("listitem").filter({ hasText: gigTitle });
+  await expect(report.getByText("Чужая работа")).toBeVisible();
+  await report.getByLabel(/Что сделано/).fill("Работа своя");
+  await report.getByRole("button", { name: "Нарушения нет" }).click();
+  await expect(report).toHaveCount(0);
+  await admin.getByRole("link", { name: "Журнал" }).click();
+  await expect(admin.getByText(/Отклонил жалобу/).first()).toBeVisible();
+});
+
 test("the admin approves the gig and the books balance", async ({ browser }) => {
-  const page = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru/admin");
+  const page = await signIn(browser, ADMIN, ADMIN_PASSWORD, "/ru/admin/moderation");
   const row = page.getByRole("listitem").filter({ hasText: gigTitle });
   await row.getByRole("button", { name: "Одобрить" }).click();
   await expect(row).toHaveCount(0);

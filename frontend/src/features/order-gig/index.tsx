@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { useSession } from "@/entities/session";
 import { api, unwrap, type Gig } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatMoney } from "@/shared/lib/money";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -118,7 +119,7 @@ export function OrderPanel({ gig }: { gig: Gig }) {
                   maxLength={5000}
                 />
               </Field>
-              <FormMessage>{order.error?.message}</FormMessage>
+              <FormMessage>{errorText(order.error, t)}</FormMessage>
               <Button type="submit" className="w-full" size="lg" disabled={order.isPending}>
                 {fmt(t.gig.order, { price: formatMoney(selected.price, selected.currency ?? CURRENCY, lang) })}
               </Button>

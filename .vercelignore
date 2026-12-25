@@ -1,0 +1,21 @@
+# What `vercel deploy` may upload: the two services and nothing else. This file replaces
+# .gitignore there, so secrets and local files are listed again below.
+/*
+!vercel.json
+!backend
+!frontend
+
+.env*
+!.env.example
+venv
+node_modules
+.next
+__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+backend/media
+backend/tests
+frontend/e2e
+frontend/test-results
+frontend/playwright-report

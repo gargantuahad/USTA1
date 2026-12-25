@@ -2,12 +2,14 @@
 
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { login } from "@/entities/session";
 import { api, unwrap } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
 import { errorText } from "@/shared/lib/error-text";
+import { safeRedirect } from "@/shared/lib/safe-redirect";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Field, FormMessage } from "@/shared/ui/field";
@@ -19,16 +21,27 @@ import { ResendVerification } from "./resend-verification";
 type Role = "buyer" | "seller";
 
 export function RegisterForm() {
-  const { t, href } = useI18n();
-  const [role, setRole] = useState<Role>(useSearchParams().get("role") === "seller" ? "seller" : "buyer");
+  const { t, href, lang } = useI18n();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [role, setRole] = useState<Role>(params.get("role") === "seller" ? "seller" : "buyer");
+  const next = safeRedirect(params.get("next"), href(role === "seller" ? "/seller/gigs" : "/"));
   const [form, setForm] = useState({ full_name: "", email: "", password: "" });
 
   const submit = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST("/api/v1/auth/register", { body: { ...form, email: form.email.trim(), role } }), t.common.error),
+    mutationFn: async () => {
+      const email = form.email.trim();
+      const user = unwrap(await api.POST("/api/v1/auth/register", { body: { ...form, email, role, lang } }), t.common.error);
+      // Without email confirmation the account works at once.
+      if (user.status === "active") await login(email, form.password);
+      return user;
+    },
+    onSuccess: (user) => {
+      if (user.status === "active") router.replace(next);
+    },
   });
 
-  if (submit.isSuccess) {
+  if (submit.isSuccess && submit.data.status !== "active") {
     return (
       <AuthCard title={t.auth.registerTitle}>
         <FormMessage tone="success">{fmt(t.auth.checkEmail, { email: submit.data.email })}</FormMessage>
@@ -83,7 +96,7 @@ export function RegisterForm() {
           <Input id="reg-password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={form.password} onChange={set("password")} aria-describedby="reg-password-hint" />
         </Field>
         <FormMessage>{errorText(submit.error, t)}</FormMessage>
-        <Button type="submit" className="w-full" disabled={submit.isPending}>{t.auth.registerButton}</Button>
+        <Button type="submit" className="w-full" disabled={submit.isPending || submit.isSuccess}>{t.auth.registerButton}</Button>
       </form>
     </AuthCard>
   );

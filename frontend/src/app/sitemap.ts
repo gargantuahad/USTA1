@@ -21,7 +21,7 @@ function entry(path: string, lastModified?: string): MetadataRoute.Sitemap[numbe
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const entries = [entry("/"), entry("/search")];
+  const entries = ["/", "/search", "/help", "/legal/terms", "/legal/refunds", "/legal/privacy"].map((path) => entry(path));
   for (let page = 1; page <= MAX_PAGES; page++) {
     const { data } = await serverApi.GET("/api/v1/gigs", { params: { query: { page, limit: PAGE_SIZE, sort_by: "newest" } } });
     if (!data) break;

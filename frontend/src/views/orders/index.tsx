@@ -9,6 +9,7 @@ import { OrderStatusBadge } from "@/entities/order";
 import { RequireAuth, useSession } from "@/entities/session";
 import { api, unwrap } from "@/shared/api";
 import { fmt, useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { formatDate } from "@/shared/lib/dates";
 import { formatMoney } from "@/shared/lib/money";
 import { cn } from "@/shared/lib/utils";
@@ -49,7 +50,7 @@ function OrderList() {
       {orders.isPending ? (
         <Skeleton className="h-40 w-full" />
       ) : orders.isError ? (
-        <p role="alert" className="text-destructive">{orders.error.message}</p>
+        <p role="alert" className="text-destructive">{errorText(orders.error, t)}</p>
       ) : orders.data.items.length ? (
         <>
           <ul className="divide-y rounded-xl border">

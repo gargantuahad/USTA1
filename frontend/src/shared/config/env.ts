@@ -8,6 +8,10 @@ export function serverApiUrl(): string {
   return process.env.API_URL ?? "http://localhost:8000";
 }
 
+/** How people reach support: an email address, a link (Telegram, WhatsApp) or a phone number.
+ * Shown on the help page. Server-only and read at start-up. */
+export const SUPPORT_CONTACT = process.env.SUPPORT_CONTACT ?? "";
+
 /** Public URL of this site, for canonical links, the sitemap and Open Graph tags. Server-only
  * and read at start-up, like API_URL. */
 export const SITE_URL = process.env.SITE_URL ?? "http://localhost:3000";

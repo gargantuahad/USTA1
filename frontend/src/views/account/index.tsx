@@ -4,8 +4,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { adoptToken, reloadUser, RequireAuth, useSession } from "@/entities/session";
+import { useSiteInfo } from "@/entities/site";
 import { api, unwrap, type User } from "@/shared/api";
 import { useI18n } from "@/shared/i18n";
+import { errorText } from "@/shared/lib/error-text";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -15,6 +17,7 @@ import { Textarea } from "@/shared/ui/textarea";
 
 function ProfileForm({ user }: { user: User }) {
   const { t } = useI18n();
+  const site = useSiteInfo();
   const [form, setForm] = useState({
     full_name: user.profile?.full_name ?? "",
     bio: user.profile?.bio ?? "",
@@ -48,9 +51,11 @@ function ProfileForm({ user }: { user: User }) {
         >
           <p className="flex items-center gap-2 text-sm">
             {user.email}
-            <Badge variant={user.is_verified ? "secondary" : "destructive"}>
-              {user.is_verified ? t.account.verified : t.account.notVerified}
-            </Badge>
+            {user.is_verified || site.data?.email_verification ? (
+              <Badge variant={user.is_verified ? "secondary" : "destructive"}>
+                {user.is_verified ? t.account.verified : t.account.notVerified}
+              </Badge>
+            ) : null}
           </p>
           <Field label={t.account.fullName} htmlFor="profile-name">
             <Input id="profile-name" required maxLength={255} value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
@@ -62,7 +67,7 @@ function ProfileForm({ user }: { user: User }) {
             <Textarea id="profile-bio" maxLength={2000} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
           </Field>
           {save.isSuccess ? <FormMessage tone="success">{t.account.saved}</FormMessage> : null}
-          <FormMessage>{save.error?.message}</FormMessage>
+          <FormMessage>{errorText(save.error, t)}</FormMessage>
           <Button type="submit" disabled={save.isPending}>{t.common.save}</Button>
         </form>
       </CardContent>
@@ -106,7 +111,7 @@ function PasswordForm() {
             <Input id="pw-new" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
           </Field>
           {change.isSuccess ? <FormMessage tone="success">{t.account.passwordChanged}</FormMessage> : null}
-          <FormMessage>{change.error?.message}</FormMessage>
+          <FormMessage>{errorText(change.error, t)}</FormMessage>
           <Button type="submit" disabled={change.isPending}>{t.common.save}</Button>
         </form>
       </CardContent>
