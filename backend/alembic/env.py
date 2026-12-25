@@ -10,7 +10,7 @@ from alembic import context
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
 import app.domain  # noqa: F401  (registers every model on Base.metadata)
-from app.core.config import settings
+from app.db.connection import sync_connection
 from app.db.session import Base
 
 # this is the Alembic Config object, which provides
@@ -24,9 +24,8 @@ if config.config_file_name is not None:
     # app's own loggers must keep working afterwards.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Set the SQLAlchemy URL from settings (use sync version for migrations)
-sync_url = settings.SQLALCHEMY_DATABASE_URI.replace("postgresql+asyncpg://", "postgresql://")
-config.set_main_option("sqlalchemy.url", sync_url)
+# The database address comes from the app's settings, not from alembic.ini.
+sync_url, connect_args = sync_connection()
 
 # add your model's MetaData object here
 # for 'autogenerate' support
@@ -50,9 +49,8 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=sync_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -69,10 +67,7 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = create_engine(
-        config.get_main_option("sqlalchemy.url"),
-        poolclass=pool.NullPool,
-    )
+    connectable = create_engine(sync_url, connect_args=connect_args, poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

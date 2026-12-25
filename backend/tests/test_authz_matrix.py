@@ -32,6 +32,8 @@ PUBLIC = {
     ("POST", "/auth/resend-verification"),
     ("POST", "/auth/forgot-password"),
     ("POST", "/auth/reset-password"),
+    ("GET", "/site"),
+    ("POST", "/client-errors"),
     ("GET", "/categories"),
     ("GET", "/categories/{category_id}"),
     ("GET", "/gigs"),
@@ -114,7 +116,16 @@ DENIED: dict[tuple[str, str], dict[str, int]] = {
     ("POST", "/reviews"): {"anon": 401, "seller": 403, "other": 403, "admin": 403},
     ("PATCH", "/reviews/{review_id}"): {"anon": 401, "seller": 403, "other": 403, "admin": 403},
     ("POST", "/reviews/{review_id}/response"): {"anon": 401, "buyer": 403, "other": 403, "admin": 403},
+    # Reports: the target must be visible to the reporter (see test_operations.py).
+    ("POST", "/reports"): {"anon": 401},
     # Admin
+    ("GET", "/admin/overview"): ADMIN_ONLY,
+    ("GET", "/admin/reports"): ADMIN_ONLY,
+    ("POST", "/admin/reports/{report_id}/resolve"): ADMIN_ONLY,
+    ("GET", "/admin/audit"): ADMIN_ONLY,
+    ("GET", "/admin/errors"): ADMIN_ONLY,
+    ("DELETE", "/admin/errors/{error_id}"): ADMIN_ONLY,
+    ("GET", "/admin/categories"): ADMIN_ONLY,
     ("GET", "/admin/gigs/moderation"): ADMIN_ONLY,
     ("POST", "/admin/gigs/{gig_id}/approve"): ADMIN_ONLY,
     ("POST", "/admin/gigs/{gig_id}/reject"): ADMIN_ONLY,
@@ -184,6 +195,8 @@ async def test_denied_callers_are_turned_away(client: AsyncClient, market: Marke
         "user_id": market.buyer.id,
         "seller_id": market.seller.id,
         "refund_id": 1,
+        "report_id": 1,
+        "error_id": 1,
         "provider_payment_id": payment_id(pending_checkout),
     }
     bodies: dict[tuple[str, str], Any] = {
@@ -212,6 +225,8 @@ async def test_denied_callers_are_turned_away(client: AsyncClient, market: Marke
         ("POST", "/reviews"): {"order_id": done["id"], "rating": 1},
         ("PATCH", "/reviews/{review_id}"): {"rating": 1},
         ("POST", "/reviews/{review_id}/response"): {"response": "Thanks"},
+        ("POST", "/reports"): {"target_type": "gig", "target_id": market.gig["id"], "reason": "other"},
+        ("POST", "/admin/reports/{report_id}/resolve"): {"status": "resolved", "resolution": "x"},
         ("POST", "/admin/gigs/{gig_id}/reject"): {"reason": "No"},
         ("POST", "/admin/disputes/{dispute_id}/resolve"): {"outcome": "refund", "resolution": "x"},
         ("POST", "/admin/users/{user_id}/suspend"): {"reason": "x"},

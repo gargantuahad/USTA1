@@ -3,8 +3,15 @@ import secrets
 from typing import Annotated, Any, Literal, Self
 from urllib.parse import quote
 
-from pydantic import AnyHttpUrl, BeforeValidator, Field, computed_field, field_validator, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BeforeValidator,
+    Field,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
 
 
 def parse_list(v: Any) -> list[str] | str:
@@ -66,13 +73,12 @@ class Settings(BaseSettings):
     # X-Forwarded-For header is believed. Without this every user shares one rate-limit
     # bucket (the proxy's address); with too much, clients can pick their own address.
     TRUSTED_PROXIES: Annotated[list[str] | str, BeforeValidator(parse_list)] = ["127.0.0.1", "::1"]
-    # Only for an API served on a unix socket behind the host's proxies (PythonAnywhere; see
-    # app/api/unix_socket_proxy.py), where there is no proxy address to check: how many proxies
-    # append to X-Forwarded-For on the way in. The client is that many entries from the right.
-    # 0 turns it off.
-    UNIX_SOCKET_PROXY_HOPS: int = Field(default=0, ge=0, le=10)
 
-    # Database
+    # Database. Hosts that manage Postgres hand out one address, DATABASE_URL; it wins over the
+    # POSTGRES_* parts. DATABASE_URL_UNPOOLED (Neon) is preferred: background jobs hold
+    # session-level locks, which a transaction pooler such as PgBouncer cannot keep.
+    DATABASE_URL: str = ""
+    DATABASE_URL_UNPOOLED: str = ""
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_PORT: int = 5432
     POSTGRES_USER: str = "postgres"
@@ -87,10 +93,19 @@ class Settings(BaseSettings):
     # Seconds a request waits for a free connection before failing with an error.
     DB_POOL_TIMEOUT: float = Field(default=10.0, gt=0, le=60)
 
-    @computed_field  # type: ignore[prop-decorator]
     @property
-    def SQLALCHEMY_DATABASE_URI(self) -> str:
-        return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+    def database_url(self) -> URL:
+        """The database address without a driver. Holds the password: never log it."""
+        if address := self.DATABASE_URL_UNPOOLED or self.DATABASE_URL:
+            return make_url(address).set(drivername="postgresql")
+        return URL.create(
+            "postgresql",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_SERVER,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        )
 
     # CORS
     BACKEND_CORS_ORIGINS: Annotated[list[AnyHttpUrl] | str, BeforeValidator(parse_list)] = [
@@ -98,7 +113,7 @@ class Settings(BaseSettings):
         AnyHttpUrl("http://localhost:8000"),
     ]
 
-    # Email. Without SMTP_HOST, emails are written to the log instead of being sent.
+    # Email. Without SMTP_HOST, emails are written to the log locally and dropped when deployed.
     SMTP_TLS: bool = True
     SMTP_PORT: int = 587
     SMTP_HOST: str | None = None
@@ -106,6 +121,9 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str | None = None
     EMAILS_FROM_EMAIL: str = "no-reply@usta.local"
     EMAILS_FROM_NAME: str = "Usta"
+    # Whether new accounts must confirm their address before signing in. A staging pilot may turn
+    # this off to run without an email account; password reset by email is then off as well.
+    REQUIRE_EMAIL_VERIFICATION: bool = True
 
     # Redis
     REDIS_HOST: str = "localhost"
@@ -129,10 +147,13 @@ class Settings(BaseSettings):
 
     # Uploaded images (app/application/media.py). "local" keeps them in MEDIA_DIR and the API serves
     # them at /api/v1/media (one server, or a shared volume); "s3" puts them in S3_BUCKET on any
-    # S3-compatible storage, credentials from the usual AWS_* variables or the machine's role.
-    MEDIA_STORAGE: Literal["local", "s3"] = "local"
+    # S3-compatible storage, credentials from the usual AWS_* variables or the machine's role;
+    # "vercel_blob" puts them in the public Vercel Blob store BLOB_READ_WRITE_TOKEN belongs to.
+    MEDIA_STORAGE: Literal["local", "s3", "vercel_blob"] = "local"
     MEDIA_DIR: str = "media"
-    # Where uploaded files are publicly reachable: the CDN or bucket address for "s3". Default for
+    BLOB_READ_WRITE_TOKEN: str = ""
+    # Where uploaded files are publicly reachable: the CDN or bucket address for "s3", the store's
+    # address for "vercel_blob" (https://<store id>.public.blob.vercel-storage.com). Default for
     # "local": FRONTEND_URL + /api/v1/media, through the web app's proxy.
     MEDIA_PUBLIC_URL: str | None = None
     S3_BUCKET: str | None = None
@@ -143,13 +164,21 @@ class Settings(BaseSettings):
     UPLOAD_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1024)
     IMAGE_MAX_SIDE: int = Field(default=1600, ge=200, le=4000)
 
-    # Rate limiting. "memory" counts per process (fine for one worker); use "redis" when the
-    # API runs as several processes or machines so they share the counters.
+    # Rate limiting. "memory" counts per process (fine for one worker). When the API runs as
+    # several processes or machines they must share the counters: "redis", or "postgres" where
+    # there is no Redis (a little slower, one more small write per limited request).
     RATE_LIMIT_ENABLED: bool = True
-    RATE_LIMIT_BACKEND: Literal["memory", "redis"] = "memory"
+    RATE_LIMIT_BACKEND: Literal["memory", "redis", "postgres"] = "memory"
     # How many API processes run (uvicorn reads WEB_CONCURRENCY too). Outside local/test the
     # "memory" backend is allowed only when this says 1: one process, one set of counters.
     WEB_CONCURRENCY: int | None = Field(default=None, ge=1)
+
+    # Background jobs normally run in their own process (app/worker.py). Where nothing may run
+    # between requests (Vercel's functions), the API runs the jobs that are due after answering a
+    # request, looking at most once per JOBS_ON_TRAFFIC_SECONDS (0 = off), and a scheduler calls
+    # /api/v1/internal/jobs with "Authorization: Bearer CRON_SECRET" for quiet days.
+    JOBS_ON_TRAFFIC_SECONDS: int = Field(default=0, ge=0, le=3600)
+    CRON_SECRET: str = ""
 
     # Payments. "fake" is a built-in stand-in for development and tests: it signs webhooks like
     # a real provider but moves no money. Production refuses to start with it.
@@ -174,6 +203,11 @@ class Settings(BaseSettings):
     # Pagination
     DEFAULT_LIMIT: int = 20
     MAX_LIMIT: int = 100
+
+    @property
+    def email_enabled(self) -> bool:
+        """Emails reach people: sent by SMTP, or readable in the local log."""
+        return bool(self.SMTP_HOST) or not self.is_deployed
 
     @property
     def docs_enabled(self) -> bool:
@@ -213,20 +247,27 @@ class Settings(BaseSettings):
         problems = []
         if len(self.SECRET_KEY) < 32:
             problems.append("SECRET_KEY must be set to at least 32 characters")
-        if self.POSTGRES_PASSWORD in ("", "postgres", "change-me"):
-            problems.append("POSTGRES_PASSWORD must not be a development default")
+        if self.database_url.password in (None, "", "postgres", "change-me"):
+            problems.append("the database password (POSTGRES_PASSWORD) must not be a development default")
         if "*" in self.ALLOWED_HOSTS:
             problems.append("ALLOWED_HOSTS must list the real host names")
-        if self.RATE_LIMIT_BACKEND != "redis" and self.WEB_CONCURRENCY != 1:
+        if self.RATE_LIMIT_BACKEND == "memory" and self.WEB_CONCURRENCY != 1:
             problems.append(
-                "RATE_LIMIT_BACKEND must be 'redis' unless the API runs one process (WEB_CONCURRENCY=1)"
+                "RATE_LIMIT_BACKEND must be 'redis' or 'postgres' unless the API runs one process "
+                "(WEB_CONCURRENCY=1)"
             )
-        if not self.SMTP_HOST:
+        if not self.SMTP_HOST and self.REQUIRE_EMAIL_VERIFICATION:
             problems.append("SMTP_HOST must be set so verification emails are sent")
+        if self.ENVIRONMENT == "production" and not self.REQUIRE_EMAIL_VERIFICATION:
+            problems.append("REQUIRE_EMAIL_VERIFICATION cannot be off in production")
+        if self.JOBS_ON_TRAFFIC_SECONDS and len(self.CRON_SECRET) < 32:
+            problems.append("CRON_SECRET must be set to at least 32 characters")
         if len(self.PAYMENT_WEBHOOK_SECRET) < 32:
             problems.append("PAYMENT_WEBHOOK_SECRET must be set to at least 32 characters")
         if self.MEDIA_STORAGE == "s3" and not (self.S3_BUCKET and self.MEDIA_PUBLIC_URL):
             problems.append("MEDIA_STORAGE=s3 needs S3_BUCKET and MEDIA_PUBLIC_URL")
+        if self.MEDIA_STORAGE == "vercel_blob" and not (self.BLOB_READ_WRITE_TOKEN and self.MEDIA_PUBLIC_URL):
+            problems.append("MEDIA_STORAGE=vercel_blob needs BLOB_READ_WRITE_TOKEN and MEDIA_PUBLIC_URL")
         if not self.media_base_url.startswith("https://"):
             problems.append("uploaded media must be served over https (MEDIA_PUBLIC_URL or FRONTEND_URL)")
         if self.ENVIRONMENT == "production" and self.PAYMENT_PROVIDER == "fake":

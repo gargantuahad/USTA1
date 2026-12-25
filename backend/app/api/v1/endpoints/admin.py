@@ -9,11 +9,12 @@ from sqlalchemy.orm import selectinload
 from app.api.deps import AdminUser, DbSession
 from app.api.v1.endpoints.gigs import load_gig_detail
 from app.api.v1.serializers import gig_list_item, gig_list_options
-from app.application import ledger
+from app.application import audit, ledger
 from app.application import orders as order_service
 from app.application.auth_tokens import revoke_all_refresh_tokens
 from app.application.notifications import notify
 from app.application.orders import OrderError, order_load_options
+from app.core.config import settings
 from app.domain.marketplace import Dispute, Gig, GigStatus
 from app.domain.payments import Refund, RefundStatus
 from app.domain.user import Profile, User, UserRole, UserStatus
@@ -62,7 +63,7 @@ async def moderation_queue(
 
 
 @router.post("/gigs/{gig_id}/approve", response_model=GigResponse)
-async def approve_gig(gig_id: int, _: AdminUser, db: DbSession) -> Gig:
+async def approve_gig(gig_id: int, admin: AdminUser, db: DbSession) -> Gig:
     gig = await _moderated_gig(db, gig_id)
     if gig.status != GigStatus.PENDING_REVIEW:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Gig is {gig.status}")
@@ -74,16 +75,18 @@ async def approve_gig(gig_id: int, _: AdminUser, db: DbSession) -> Gig:
         type="gig_approved",
         title="Gig Published",
         message=f"Your gig '{gig.title}' is now live",
+        params={"gig": gig.title},
         entity_type="gig",
         entity_id=gig.id,
         action_url=f"/gigs/{gig.id}",
     )
+    audit.record(db, admin, "gig.approve", "gig", gig.id, title=gig.title)
     await db.commit()
     return await _gig_detail(db, gig.id)
 
 
 @router.post("/gigs/{gig_id}/reject", response_model=GigResponse)
-async def reject_gig(gig_id: int, body: GigRejection, _: AdminUser, db: DbSession) -> Gig:
+async def reject_gig(gig_id: int, body: GigRejection, admin: AdminUser, db: DbSession) -> Gig:
     """Reject a gig waiting for review, or take down a published one."""
     gig = await _moderated_gig(db, gig_id)
     if gig.status not in (GigStatus.PENDING_REVIEW, GigStatus.ACTIVE, GigStatus.PAUSED):
@@ -96,10 +99,12 @@ async def reject_gig(gig_id: int, body: GigRejection, _: AdminUser, db: DbSessio
         type="gig_rejected",
         title="Gig Needs Changes",
         message=f"Your gig '{gig.title}' was not approved: {body.reason[:200]}",
+        params={"gig": gig.title, "reason": body.reason[:200]},
         entity_type="gig",
         entity_id=gig.id,
-        action_url=f"/seller/gigs/{gig.id}",
+        action_url=f"/seller/gigs/{gig.id}/edit",
     )
+    audit.record(db, admin, "gig.reject", "gig", gig.id, title=gig.title, reason=body.reason)
     await db.commit()
     return await _gig_detail(db, gig.id)
 
@@ -160,6 +165,16 @@ async def resolve_dispute(
     except OrderError as exc:
         code = status.HTTP_403_FORBIDDEN if exc.forbidden else status.HTTP_409_CONFLICT
         raise HTTPException(status_code=code, detail=exc.detail) from None
+    audit.record(
+        db,
+        admin,
+        "dispute.resolve",
+        "order",
+        order.id,
+        outcome=body.outcome.value,
+        refund_amount=dispute.refund_amount,
+        resolution=body.resolution,
+    )
     await db.commit()
     return await _load_dispute(db, dispute_id)
 
@@ -208,7 +223,7 @@ async def get_user(user_id: int, _: AdminUser, db: DbSession) -> User:
 
 
 @router.post("/users/{user_id}/suspend", response_model=UserWithProfile)
-async def suspend_user(user_id: int, body: SuspendRequest, _: AdminUser, db: DbSession) -> User:
+async def suspend_user(user_id: int, body: SuspendRequest, admin: AdminUser, db: DbSession) -> User:
     user = await _load_user(db, user_id)
     if user.role == UserRole.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admins cannot be suspended here")
@@ -227,17 +242,21 @@ async def suspend_user(user_id: int, body: SuspendRequest, _: AdminUser, db: DbS
         type="account_suspended",
         title="Account Suspended",
         message=f"Your account was suspended: {body.reason[:200]}",
+        params={"reason": body.reason[:200]},
     )
+    audit.record(db, admin, "user.suspend", "user", user.id, email=user.email, reason=body.reason)
     await db.commit()
     return await _load_user(db, user.id)
 
 
 @router.post("/users/{user_id}/reactivate", response_model=UserWithProfile)
-async def reactivate_user(user_id: int, _: AdminUser, db: DbSession) -> User:
+async def reactivate_user(user_id: int, admin: AdminUser, db: DbSession) -> User:
     user = await _load_user(db, user_id)
     if user.status != UserStatus.SUSPENDED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User is not suspended")
-    user.status = UserStatus.ACTIVE if user.is_verified else UserStatus.PENDING_VERIFICATION
+    may_sign_in = user.is_verified or not settings.REQUIRE_EMAIL_VERIFICATION
+    user.status = UserStatus.ACTIVE if may_sign_in else UserStatus.PENDING_VERIFICATION
+    audit.record(db, admin, "user.reactivate", "user", user.id, email=user.email)
     await db.commit()
     return await _load_user(db, user.id)
 
@@ -267,7 +286,7 @@ async def list_refunds(_: AdminUser, db: DbSession, filters: Annotated[RefundFil
 
 
 @router.post("/finance/refunds/{refund_id}/retry", response_model=RefundResponse)
-async def retry_refund(refund_id: int, _: AdminUser, db: DbSession) -> Refund:
+async def retry_refund(refund_id: int, admin: AdminUser, db: DbSession) -> Refund:
     """Put a refund that ran out of attempts back in the worker's queue."""
     refund = await db.get(Refund, refund_id, with_for_update=True)
     if refund is None:
@@ -276,6 +295,7 @@ async def retry_refund(refund_id: int, _: AdminUser, db: DbSession) -> Refund:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Refund is {refund.status}")
     refund.status = RefundStatus.PENDING
     refund.attempts = 0
+    audit.record(db, admin, "refund.retry", "order", refund.order_id, refund=refund.id, amount=refund.amount)
     await db.commit()
     await db.refresh(refund)
     return refund

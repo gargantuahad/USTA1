@@ -4,9 +4,11 @@
     venv/bin/python -m app.worker run <job>    # run one job once (for cron or debugging)
     venv/bin/python -m app.worker list
 
-Several worker processes may run: each job takes a PostgreSQL advisory lock, so only one
-instance runs a given job at a time. Each item is handled in its own transaction, so one bad
-item does not block the rest.
+Several worker processes may run: a job's row in `job_runs` says when it last started, and only
+the process that moves it forward runs the job. An advisory lock also keeps a job started by hand
+from overlapping. Each item is handled in its own transaction, so one bad item does not block the
+rest. Where no process may run permanently, the API calls `run_due_jobs` instead (see
+app/api/jobs_on_traffic.py).
 """
 
 import argparse
@@ -14,9 +16,11 @@ import asyncio
 import logging
 import zlib
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any, cast
 
-from sqlalchemy import func, select, text
+from sqlalchemy import CursorResult, delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import ledger
@@ -30,8 +34,9 @@ from app.core.logging import configure_logging
 from app.core.sentry import init_sentry
 from app.db.session import async_session_maker, engine
 from app.domain.marketplace import EscrowStatus, Order, OrderStatus
+from app.domain.operations import ErrorEvent, JobRun, RateLimitWindow
 from app.domain.payments import Payment, Payout, PayoutStatus, Refund, RefundStatus
-from app.domain.user import User, UserRole
+from app.domain.user import RefreshToken, User, UserRole, UserToken
 from app.infrastructure.payments import get_payment_provider
 from app.infrastructure.payments.base import PaymentProvider, ProviderResult
 from app.utils.time import utcnow
@@ -105,9 +110,10 @@ async def notify_late_orders(provider: PaymentProvider) -> int:
             notify(
                 db,
                 user_id=user_id,
-                type="order_late",
+                type="order_late_buyer" if user_id == order.buyer_id else "order_late_seller",
                 title="Order Is Late",
                 message=message,
+                params={"order": order.id},
                 entity_type="order",
                 entity_id=order.id,
                 action_url=f"/orders/{order.id}",
@@ -274,6 +280,24 @@ async def delete_unused_media(provider: PaymentProvider) -> int:
         return count
 
 
+async def clean_up(provider: PaymentProvider) -> int:
+    """Delete records that have served their purpose: spent rate-limit counters, sign-in and email
+    tokens a month past their expiry, and errors not seen for a month."""
+    now = utcnow()
+    month_ago = now - timedelta(days=30)
+    deleted = 0
+    async with async_session_maker() as db:
+        for old in (
+            delete(RateLimitWindow).where(RateLimitWindow.expires_at < now),
+            delete(RefreshToken).where(RefreshToken.expires_at < month_ago),
+            delete(UserToken).where(UserToken.expires_at < month_ago),
+            delete(ErrorEvent).where(ErrorEvent.last_seen_at < month_ago),
+        ):
+            deleted += cast(CursorResult[Any], await db.execute(old)).rowcount
+        await db.commit()
+    return deleted
+
+
 # name -> (job, seconds between runs)
 JOBS: dict[str, tuple[Job, int]] = {
     "expire_unpaid_orders": (expire_unpaid_orders, 600),
@@ -284,38 +308,98 @@ JOBS: dict[str, tuple[Job, int]] = {
     "send_payouts": (send_payouts, 300),
     "reconcile_books": (reconcile_books, 24 * 3600),
     "delete_unused_media": (delete_unused_media, 3600),
+    "clean_up": (clean_up, 6 * 3600),
 }
 
 
 async def run_job(name: str, provider: PaymentProvider | None = None) -> int | None:
-    """Run one job unless another process is already running it. Returns None if skipped."""
+    """Run one job unless another process is already running it, and note how it went in
+    `job_runs`. Returns None if skipped."""
     job, _ = JOBS[name]
     key = zlib.crc32(f"usta-job:{name}".encode())
     async with engine.connect() as lock_conn:
         got = (await lock_conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": key})).scalar_one()
         if not got:
             return None
+        started = utcnow()
         try:
-            return await job(provider or get_payment_provider())
+            result = await job(provider or get_payment_provider())
+        except Exception as exc:
+            await _note_run(name, started, ok=False, error=repr(exc)[:1000])
+            raise
+        else:
+            await _note_run(name, started, ok=True, result=result)
+            return result
         finally:
             await lock_conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
             await lock_conn.commit()
 
 
-async def run_forever() -> None:
-    next_run = dict.fromkeys(JOBS, 0.0)
-    loop = asyncio.get_running_loop()
-    while True:
-        now = loop.time()
+async def _note_run(name: str, started: datetime, **outcome: Any) -> None:
+    values = {
+        "started_at": started,
+        "finished_at": utcnow(),
+        "ok": None,
+        "result": None,
+        "error": None,
+        **outcome,
+    }
+    async with async_session_maker() as db:
+        await db.execute(
+            insert(JobRun)
+            .values(name=name, **values)
+            .on_conflict_do_update(index_elements=[JobRun.name], set_=values)
+        )
+        await db.commit()
+
+
+async def _claim(name: str, interval: int) -> bool:
+    """Move the job's start time to now if it is due. True for exactly one caller."""
+    now = utcnow()
+    async with async_session_maker() as db:
+        await db.execute(
+            insert(JobRun)
+            .values(name=name, started_at=now - timedelta(seconds=interval))
+            .on_conflict_do_nothing(index_elements=[JobRun.name])
+        )
+        claimed = await db.scalar(
+            update(JobRun)
+            .where(JobRun.name == name, JobRun.started_at <= now - timedelta(seconds=interval))
+            .values(started_at=now)
+            .returning(JobRun.name)
+        )
+        await db.commit()
+        return claimed is not None
+
+
+async def run_due_jobs() -> dict[str, int | None]:
+    """Run every job whose interval has passed since it last started. Failures are logged and
+    recorded, never raised. Returns what each finished job reported."""
+    done: dict[str, int | None] = {}
+    try:
+        async with async_session_maker() as db:
+            started = {name: at for name, at in (await db.execute(select(JobRun.name, JobRun.started_at)))}
+        now = utcnow()
         for name, (_, interval) in JOBS.items():
-            if now >= next_run[name]:
-                next_run[name] = now + interval
-                try:
-                    count = await run_job(name)
-                    if count:
-                        logger.info("%s: %s", name, count)
-                except Exception:
-                    logger.exception("Job %s failed", name)
+            last = started.get(name)
+            if last is not None and last > now - timedelta(seconds=interval):
+                continue
+            if not await _claim(name, interval):
+                continue
+            try:
+                done[name] = await run_job(name)
+                if done[name]:
+                    logger.info("%s: %s", name, done[name])
+            except Exception:
+                logger.exception("Job %s failed", name)
+    except Exception:
+        logger.exception("Could not look for due jobs")
+    return done
+
+
+async def run_forever() -> None:
+    while True:
+        await run_due_jobs()
         await asyncio.sleep(10)
 
 

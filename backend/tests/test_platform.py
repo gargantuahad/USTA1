@@ -149,6 +149,8 @@ def test_production_settings_are_checked() -> None:
         {"PAYMENT_WEBHOOK_SECRET": "short"},
         {"FRONTEND_URL": "http://usta.kg"},  # uploads would be served over plain http
         {"MEDIA_STORAGE": "s3"},  # without a bucket
+        {"MEDIA_STORAGE": "vercel_blob"},  # without a token
+        {"JOBS_ON_TRAFFIC_SECONDS": 60},  # without a secret for the scheduler
     ):
         with pytest.raises(ValidationError, match="Unsafe staging settings"):
             _deployed(**bad)
@@ -156,7 +158,12 @@ def test_production_settings_are_checked() -> None:
     with pytest.raises(ValidationError, match="cannot be 'fake' in production"):
         _deployed(ENVIRONMENT="production")
     assert _deployed(ENABLE_DOCS=True).docs_enabled
-    # A single API process may keep the counters in memory (PythonAnywhere has no Redis).
+    # Emails may be off in a staging pilot, never in production.
+    assert not _deployed(SMTP_HOST=None, REQUIRE_EMAIL_VERIFICATION=False).email_enabled
+    with pytest.raises(ValidationError, match="REQUIRE_EMAIL_VERIFICATION"):
+        _deployed(ENVIRONMENT="production", REQUIRE_EMAIL_VERIFICATION=False)
+    # Without Redis: counters in Postgres, or in memory when there is a single API process.
+    assert _deployed(RATE_LIMIT_BACKEND="postgres").RATE_LIMIT_BACKEND == "postgres"
     assert _deployed(RATE_LIMIT_BACKEND="memory", WEB_CONCURRENCY=1).RATE_LIMIT_BACKEND == "memory"
 
 

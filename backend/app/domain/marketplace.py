@@ -75,7 +75,12 @@ class EscrowStatus(enum.StrEnum):
 class Category(BaseModel):
     __tablename__ = "categories"
 
+    # In Russian. `translations` holds the other languages, {"ky": ..., "en": ...}; a page in a
+    # language without one shows `name`.
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    translations: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     icon: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -312,6 +317,13 @@ class Message(BaseModel):
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     attachments: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
+    # What the message is part of: "text" (chat), "delivery" or "revision". The site labels the
+    # last two in the reader's language.
+    kind: Mapped[str] = mapped_column(String(20), default="text", server_default="text", nullable=False)
+    # Contact details were cut out of the text (app/application/contact_filter.py).
+    contacts_hidden: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
 
     order: Mapped[Order] = relationship(back_populates="messages", lazy="raise")
     sender: Mapped[User] = relationship(
@@ -350,6 +362,11 @@ class Notification(BaseModel):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     type: Mapped[str] = mapped_column(String(50), nullable=False)
+    # The site writes notifications in the reader's language from `type` and `params`. The English
+    # title and message are for types it does not know and for other clients.
+    params: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

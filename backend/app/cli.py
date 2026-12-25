@@ -2,6 +2,8 @@
 
     venv/bin/python -m app.cli create-admin admin@example.com --name "Support"
     DEMO_PASSWORD=... venv/bin/python -m app.cli seed-demo     # local and test databases only
+    venv/bin/python -m app.cli seed-categories                 # the starter categories
+    venv/bin/python -m app.cli reset-link user@example.com     # a one-time password reset link
     venv/bin/python -m app.cli check-books    # exit 1 if the ledger disagrees with itself or the orders
 
 The password is read from a prompt, or from the ADMIN_PASSWORD environment variable when there
@@ -13,21 +15,32 @@ import asyncio
 import getpass
 import os
 import sys
+from collections.abc import Coroutine
+from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.auth_tokens import issue_user_token
+from app.application.emails import reset_link
 from app.application.ledger import reconcile
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import async_session_maker, engine
 from app.domain.marketplace import Category, Gig, GigPackage, GigStatus, PackageType
-from app.domain.user import Profile, User, UserRole, UserStatus
+from app.domain.user import Profile, TokenPurpose, User, UserRole, UserStatus
+from app.schemas.common import Language
 
-DEMO_CATEGORIES = [
-    ("Дизайн", "design"),
-    ("Разработка", "development"),
-    ("Тексты и переводы", "writing"),
-    ("Маркетинг", "marketing"),
+# (slug, Russian, Kyrgyz, English). Admins change them later under Admin > Categories.
+STARTER_CATEGORIES = [
+    ("design", "Дизайн", "Дизайн", "Design"),
+    ("development", "Разработка", "Программалоо", "Programming"),
+    ("writing", "Тексты и переводы", "Текст жана котормо", "Writing and translation"),
+    ("marketing", "Маркетинг", "Маркетинг", "Marketing"),
+    ("video", "Видео и анимация", "Видео жана анимация", "Video and animation"),
+    ("audio", "Музыка и озвучка", "Музыка жана үн коштоо", "Music and voice-over"),
+    ("business", "Бизнес и документы", "Бизнес жана документтер", "Business and documents"),
+    ("education", "Обучение", "Окутуу", "Tutoring"),
 ]
 DEMO_GIGS = [
     # Prices in tyiyn: 300_000 is 3 000 som.
@@ -46,19 +59,44 @@ def _user(email: str, name: str, role: UserRole, password_hash: str) -> User:
     return user
 
 
+async def _add_categories(db: AsyncSession) -> int:
+    """Add the starter categories that are missing. Existing ones keep whatever admins changed."""
+    existing = set(await db.scalars(select(Category.slug)))
+    missing = [row for row in enumerate(STARTER_CATEGORIES) if row[1][0] not in existing]
+    db.add_all(
+        Category(slug=slug, name=ru, translations={"ky": ky, "en": en}, sort_order=order)
+        for order, (slug, ru, ky, en) in missing
+    )
+    await db.flush()
+    return len(missing)
+
+
+async def seed_categories() -> str:
+    async with async_session_maker() as db:
+        added = await _add_categories(db)
+        await db.commit()
+        return f"Added {added} categories"
+
+
+async def password_reset_link(email: str, lang: Language) -> str:
+    """For people who write to support while emails are off, or lost access to their mailbox."""
+    async with async_session_maker() as db:
+        user = await db.scalar(select(User).where(User.email == email.lower()))
+        if user is None:
+            sys.exit(f"No account with the email {email}")
+        token = await issue_user_token(db, user, TokenPurpose.RESET_PASSWORD)
+        await db.commit()
+        return reset_link(token, lang)
+
+
 async def seed_demo(password: str) -> str:
     """Verified demo accounts (seller@demo.usta.kg, buyer@demo.usta.kg) and published gigs, for
     trying the site locally and for the end-to-end tests. Idempotent."""
     async with async_session_maker() as db:
         if await db.scalar(select(User.id).where(User.email == "seller@demo.usta.kg")):
             return "Demo data already present"
-        categories = {}
-        for order, (name, slug) in enumerate(DEMO_CATEGORIES):
-            category = await db.scalar(select(Category).where(Category.slug == slug))
-            if category is None:
-                category = Category(name=name, slug=slug, sort_order=order)
-                db.add(category)
-            categories[slug] = category
+        await _add_categories(db)
+        categories = {category.slug: category for category in await db.scalars(select(Category))}
         hashed = hash_password(password)
         seller = _user("seller@demo.usta.kg", "Айпери Токтогулова", UserRole.SELLER, hashed)
         db.add_all([seller, _user("buyer@demo.usta.kg", "Нурлан Асанов", UserRole.BUYER, hashed)])
@@ -100,7 +138,7 @@ async def seed_demo(password: str) -> str:
             ]
             db.add(gig)
         await db.commit()
-        return f"Seeded {len(DEMO_CATEGORIES)} categories, 2 users and {len(DEMO_GIGS)} gigs"
+        return f"Seeded {len(STARTER_CATEGORIES)} categories, 2 users and {len(DEMO_GIGS)} gigs"
 
 
 async def create_admin(email: str, name: str, password: str) -> str:
@@ -150,6 +188,13 @@ async def check_books() -> bool:
     return report.ok
 
 
+async def _with_engine[T](work: Coroutine[Any, Any, T]) -> T:
+    try:
+        return await work
+    finally:
+        await engine.dispose()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -157,18 +202,21 @@ def main(argv: list[str] | None = None) -> None:
     admin.add_argument("email")
     admin.add_argument("--name", default="Admin")
     commands.add_parser("seed-demo", help="demo users and gigs (never on staging or production)")
+    commands.add_parser("seed-categories", help="add the starter categories that are missing")
+    reset = commands.add_parser("reset-link", help="print a password reset link to give to its owner")
+    reset.add_argument("email")
+    reset.add_argument("--lang", choices=["ru", "ky", "en"], default="ru")
     commands.add_parser("check-books", help="check the ledger against itself and the orders")
     args = parser.parse_args(argv)
 
     if args.command == "check-books":
+        sys.exit(0 if asyncio.run(_with_engine(check_books())) else 1)
 
-        async def check() -> bool:
-            try:
-                return await check_books()
-            finally:
-                await engine.dispose()
+    if args.command == "seed-categories":
+        print(asyncio.run(_with_engine(seed_categories())))
 
-        sys.exit(0 if asyncio.run(check()) else 1)
+    if args.command == "reset-link":
+        print(asyncio.run(_with_engine(password_reset_link(args.email, args.lang))))
 
     if args.command == "seed-demo":
         if settings.is_deployed:
@@ -176,27 +224,13 @@ def main(argv: list[str] | None = None) -> None:
         demo_password = os.environ.get("DEMO_PASSWORD", "")
         if len(demo_password) < 8:
             sys.exit("Set DEMO_PASSWORD (at least 8 characters) for the demo accounts")
-
-        async def seed() -> None:
-            try:
-                print(await seed_demo(demo_password))
-            finally:
-                await engine.dispose()
-
-        asyncio.run(seed())
+        print(asyncio.run(_with_engine(seed_demo(demo_password))))
 
     if args.command == "create-admin":
         password = _read_password()
         if len(password) < 12:
             sys.exit("Admin passwords must be at least 12 characters")
-
-        async def run() -> None:
-            try:
-                print(await create_admin(args.email, args.name, password))
-            finally:
-                await engine.dispose()
-
-        asyncio.run(run())
+        print(asyncio.run(_with_engine(create_admin(args.email, args.name, password))))
 
 
 if __name__ == "__main__":

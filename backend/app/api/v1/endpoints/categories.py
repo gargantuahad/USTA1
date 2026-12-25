@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import AdminUser, DbSession
+from app.application import audit
 from app.domain.marketplace import Category, Gig
 from app.schemas.gig import CategoryCreate, CategoryDetail, CategoryResponse, CategoryUpdate
 
@@ -19,9 +20,9 @@ async def _get_category(db: DbSession, category_id: int) -> Category:
     return category
 
 
-async def _commit_or_conflict(db: DbSession) -> None:
+async def _flush_or_conflict(db: DbSession) -> None:
     try:
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(
@@ -32,9 +33,11 @@ async def _commit_or_conflict(db: DbSession) -> None:
 
 @router.post("", response_model=CategoryResponse, status_code=status.HTTP_201_CREATED)
 async def create_category(category_data: CategoryCreate, current_user: AdminUser, db: DbSession) -> Category:
-    category = Category(**category_data.model_dump())
+    category = Category(**category_data.model_dump(exclude_none=True))
     db.add(category)
-    await _commit_or_conflict(db)
+    await _flush_or_conflict(db)
+    audit.record(db, current_user, "category.create", "category", category.id, name=category.name)
+    await db.commit()
     return category
 
 
@@ -65,9 +68,14 @@ async def update_category(
     category_id: int, category_data: CategoryUpdate, current_user: AdminUser, db: DbSession
 ) -> Category:
     category = await _get_category(db, category_id)
-    for field, value in category_data.model_dump(exclude_unset=True).items():
+    changes = category_data.model_dump(exclude_unset=True)
+    if category_data.translations is not None:
+        changes["translations"] = category_data.translations.model_dump(exclude_none=True)
+    for field, value in changes.items():
         setattr(category, field, value)
-    await _commit_or_conflict(db)
+    await _flush_or_conflict(db)
+    audit.record(db, current_user, "category.update", "category", category.id, changes=changes)
+    await db.commit()
     return category
 
 
@@ -81,4 +89,5 @@ async def delete_category(category_id: int, current_user: AdminUser, db: DbSessi
             detail="Category still has gigs; move them or deactivate the category instead",
         )
     await db.delete(category)
+    audit.record(db, current_user, "category.delete", "category", category.id, name=category.name)
     await db.commit()

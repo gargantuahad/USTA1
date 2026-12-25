@@ -10,6 +10,7 @@ from app.api.rate_limit import user_rate_limit
 from app.api.v1.endpoints.media import require_own_media
 from app.api.v1.serializers import display_name
 from app.application.notifications import notify
+from app.application.orders import order_message
 from app.domain.marketplace import Message, Order
 from app.domain.user import User
 from app.schemas.message import (
@@ -46,13 +47,7 @@ async def send_message(message_data: MessageCreate, current_user: CurrentUser, d
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid receiver")
     await require_own_media(db, current_user.id, message_data.attachments)
 
-    message = Message(
-        order_id=order.id,
-        sender_id=current_user.id,
-        receiver_id=expected_receiver,
-        content=message_data.content,
-        attachments=message_data.attachments,
-    )
+    message = order_message(order, current_user.id, message_data.content, message_data.attachments)
     db.add(message)
     await db.flush()  # assigns message.id
     notify(
@@ -61,6 +56,7 @@ async def send_message(message_data: MessageCreate, current_user: CurrentUser, d
         type="new_message",
         title="New Message",
         message=f"New message from {display_name(current_user)}",
+        params={"name": display_name(current_user), "order": order.id},
         entity_type="message",
         entity_id=message.id,
         action_url=f"/orders/{order.id}#messages",

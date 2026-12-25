@@ -5,7 +5,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
-from app.api.rate_limit import rate_limit
+from app.api.rate_limit import check_failed_logins, count_failed_login, rate_limit
+from app.application import emails
 from app.application.auth_tokens import (
     TokenError,
     consume_user_token,
@@ -18,7 +19,8 @@ from app.application.auth_tokens import (
 from app.core.config import settings
 from app.core.security import create_access_token, hash_password, hash_password_async, verify_password_async
 from app.domain.user import Profile, TokenPurpose, User, UserStatus
-from app.infrastructure.email import Email, EmailSender, get_email_sender, send_safely
+from app.infrastructure.email import EmailSender, get_email_sender, send_safely
+from app.schemas.common import Language
 from app.schemas.user import (
     ChangePasswordRequest,
     EmailRequest,
@@ -64,22 +66,12 @@ def _access_token(user: User) -> Token:
     )
 
 
-async def _send_verification(db: DbSession, tasks: BackgroundTasks, mailer: EmailSender, user: User) -> None:
+async def _send_verification(
+    db: DbSession, tasks: BackgroundTasks, mailer: EmailSender, user: User, lang: Language
+) -> None:
     raw = await issue_user_token(db, user, TokenPurpose.VERIFY_EMAIL)
     await db.commit()
-    link = f"{settings.FRONTEND_URL}/verify-email?token={raw}"
-    tasks.add_task(
-        send_safely,
-        mailer,
-        Email(
-            to=user.email,
-            subject="Confirm your email",
-            body=(
-                f"Welcome to {settings.PROJECT_NAME}!\n\nConfirm your email address:\n{link}\n\n"
-                f"The link is valid for {settings.EMAIL_VERIFICATION_EXPIRE_HOURS} hours."
-            ),
-        ),
-    )
+    tasks.add_task(send_safely, mailer, emails.verify_address(user.email, raw, lang))
 
 
 async def _find_user_by_email(db: DbSession, email: str) -> User | None:
@@ -102,13 +94,16 @@ async def register(user_data: RegisterRequest, db: DbSession, tasks: BackgroundT
         email=email,
         password_hash=await hash_password_async(user_data.password),
         role=user_data.role,
-        status=UserStatus.PENDING_VERIFICATION,
+        status=UserStatus.PENDING_VERIFICATION if settings.REQUIRE_EMAIL_VERIFICATION else UserStatus.ACTIVE,
         is_verified=False,
     )
     user.profile = Profile(full_name=user_data.full_name, languages=[])
     db.add(user)
+    if not settings.REQUIRE_EMAIL_VERIFICATION:
+        await db.commit()
+        return user
     await db.flush()
-    await _send_verification(db, tasks, mailer, user)
+    await _send_verification(db, tasks, mailer, user, user_data.lang)
     return user
 
 
@@ -136,7 +131,7 @@ async def resend_verification(
 ) -> Message:
     user = await _find_user_by_email(db, body.email)
     if user is not None and not user.is_verified and user.status == UserStatus.PENDING_VERIFICATION:
-        await _send_verification(db, tasks, mailer, user)
+        await _send_verification(db, tasks, mailer, user, body.lang)
     # Same answer either way, so this cannot be used to find out which emails are registered.
     return Message(message="If the account exists and is unverified, an email has been sent")
 
@@ -150,25 +145,13 @@ async def resend_verification(
 async def forgot_password(
     body: EmailRequest, db: DbSession, tasks: BackgroundTasks, mailer: Mailer
 ) -> Message:
+    if not settings.email_enabled:
+        raise HTTPException(status_code=503, detail="Password reset by email is not available")
     user = await _find_user_by_email(db, body.email)
     if user is not None and user.status != UserStatus.SUSPENDED:
         raw = await issue_user_token(db, user, TokenPurpose.RESET_PASSWORD)
         await db.commit()
-        link = f"{settings.FRONTEND_URL}/reset-password?token={raw}"
-        tasks.add_task(
-            send_safely,
-            mailer,
-            Email(
-                to=user.email,
-                subject="Reset your password",
-                body=(
-                    f"Someone asked to reset the password for your {settings.PROJECT_NAME} account.\n\n"
-                    f"Choose a new password:\n{link}\n\n"
-                    f"The link is valid for {settings.PASSWORD_RESET_EXPIRE_MINUTES} minutes. "
-                    "If it was not you, ignore this email."
-                ),
-            ),
-        )
+        tasks.add_task(send_safely, mailer, emails.reset_password(user.email, raw, body.lang))
     return Message(message="If the account exists, an email has been sent")
 
 
@@ -195,16 +178,21 @@ async def reset_password(body: ResetPasswordRequest, db: DbSession) -> Message:
 @router.post(
     "/login",
     response_model=Token,
-    dependencies=[Depends(rate_limit("login", limit=10, window_seconds=300))],
+    # Loose per address: a mobile carrier puts many customers behind one. Guessing one account's
+    # password is limited separately, below.
+    dependencies=[Depends(rate_limit("login", limit=60, window_seconds=300))],
 )
 async def login(
+    request: Request,
     response: Response,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: DbSession,
 ) -> Token:
+    await check_failed_logins(request, form_data.username)
     user = await _find_user_by_email(db, form_data.username)
     password_ok = await verify_password_async(form_data.password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not password_ok:
+        await count_failed_login(request, form_data.username)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",

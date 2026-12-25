@@ -4,14 +4,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
+from app.db.connection import async_connection
 
 
 class Base(DeclarativeBase):
     pass
 
 
+_url, _connect_args = async_connection()
 engine = create_async_engine(
-    settings.SQLALCHEMY_DATABASE_URI,
+    _url,
     echo=settings.DEBUG,
     pool_pre_ping=True,
     pool_size=settings.DB_POOL_SIZE,
@@ -20,7 +22,7 @@ engine = create_async_engine(
     # Postgres's default random_page_cost (4) assumes spinning disks. With it, the planner reads
     # every gig rather than use the search indexes whenever a word is common. 1.1 is the usual
     # value for SSDs, which any server this runs on has. Harmless if the server already sets it.
-    connect_args={"server_settings": {"random_page_cost": "1.1"}},
+    connect_args={**_connect_args, "server_settings": {"random_page_cost": "1.1"}},
 )
 
 async_session_maker = async_sessionmaker(

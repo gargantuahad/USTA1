@@ -37,6 +37,87 @@
         "title": "AdminUserPage",
         "type": "object"
       },
+      "AuditEntry": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "admin_name": {
+            "title": "Admin Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "admin_name",
+          "action",
+          "target_type",
+          "target_id",
+          "details",
+          "created_at"
+        ],
+        "title": "AuditEntry",
+        "type": "object"
+      },
+      "AuditPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "total_pages"
+        ],
+        "title": "AuditPage",
+        "type": "object"
+      },
       "Body_login_api_v1_auth_login_post": {
         "properties": {
           "client_id": {
@@ -155,6 +236,10 @@
             "default": 0,
             "title": "Sort Order",
             "type": "integer"
+          },
+          "translations": {
+            "$ref": "#/components/schemas/CategoryTranslations",
+            "default": {}
           }
         },
         "required": [
@@ -242,6 +327,10 @@
             "title": "Sort Order",
             "type": "integer"
           },
+          "translations": {
+            "$ref": "#/components/schemas/CategoryTranslations",
+            "default": {}
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -327,6 +416,10 @@
             "title": "Sort Order",
             "type": "integer"
           },
+          "translations": {
+            "$ref": "#/components/schemas/CategoryTranslations",
+            "default": {}
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -341,6 +434,39 @@
           "updated_at"
         ],
         "title": "CategoryResponse",
+        "type": "object"
+      },
+      "CategoryTranslations": {
+        "description": "The category's name in the other languages of the site; `name` is the Russian one.",
+        "properties": {
+          "en": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "En"
+          },
+          "ky": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ky"
+          }
+        },
+        "title": "CategoryTranslations",
         "type": "object"
       },
       "CategoryUpdate": {
@@ -428,6 +554,16 @@
               }
             ],
             "title": "Sort Order"
+          },
+          "translations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryTranslations"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "CategoryUpdate",
@@ -502,6 +638,29 @@
           "checkout_url"
         ],
         "title": "CheckoutResponse",
+        "type": "object"
+      },
+      "ClientError": {
+        "description": "An error in the visitor's browser. No personal data: the path only, without its query.",
+        "properties": {
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "path"
+        ],
+        "title": "ClientError",
         "type": "object"
       },
       "DisputeOutcome": {
@@ -694,12 +853,120 @@
             "format": "email",
             "title": "Email",
             "type": "string"
+          },
+          "lang": {
+            "default": "ru",
+            "description": "The language of the email",
+            "enum": [
+              "ru",
+              "ky",
+              "en"
+            ],
+            "title": "Lang",
+            "type": "string"
           }
         },
         "required": [
           "email"
         ],
         "title": "EmailRequest",
+        "type": "object"
+      },
+      "ErrorPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "total_pages"
+        ],
+        "title": "ErrorPage",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "release": {
+            "title": "Release",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "message",
+          "location",
+          "count",
+          "first_seen_at",
+          "last_seen_at",
+          "release"
+        ],
+        "title": "ErrorResponse",
         "type": "object"
       },
       "EscrowStatus": {
@@ -939,6 +1206,18 @@
           "rating": {
             "title": "Rating",
             "type": "number"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On rejected gigs, for their seller",
+            "title": "Rejection Reason"
           },
           "review_count": {
             "title": "Review Count",
@@ -1635,6 +1914,23 @@
             "description": "Replaces all images",
             "title": "Images"
           },
+          "packages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GigPackageCreate"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces all packages, matched by type",
+            "title": "Packages"
+          },
           "requirements": {
             "anyOf": [
               {
@@ -1716,6 +2012,75 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "JobStatus": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "every_seconds": {
+            "title": "Every Seconds",
+            "type": "integer"
+          },
+          "late": {
+            "description": "Has not started for much longer than its interval",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "name",
+          "every_seconds",
+          "late"
+        ],
+        "title": "JobStatus",
         "type": "object"
       },
       "MarkedRead": {
@@ -1877,6 +2242,12 @@
             "title": "Attachments",
             "type": "array"
           },
+          "contacts_hidden": {
+            "default": false,
+            "description": "Contact details were cut out of the text",
+            "title": "Contacts Hidden",
+            "type": "boolean"
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -1893,6 +2264,12 @@
           "is_read": {
             "title": "Is Read",
             "type": "boolean"
+          },
+          "kind": {
+            "default": "text",
+            "description": "text, delivery or revision",
+            "title": "Kind",
+            "type": "string"
           },
           "order_id": {
             "title": "Order Id",
@@ -2048,6 +2425,12 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Params",
+            "type": "object"
           },
           "read_at": {
             "anyOf": [
@@ -2536,6 +2919,122 @@
           "requirements"
         ],
         "title": "OrderUpdate",
+        "type": "object"
+      },
+      "Overview": {
+        "description": "The state of the marketplace and of the platform behind it, on one page.",
+        "properties": {
+          "buyers": {
+            "title": "Buyers",
+            "type": "integer"
+          },
+          "completed_amount": {
+            "description": "Total of completed orders",
+            "title": "Completed Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "errors_24h": {
+            "title": "Errors 24H",
+            "type": "integer"
+          },
+          "failed_payment_events_7d": {
+            "title": "Failed Payment Events 7D",
+            "type": "integer"
+          },
+          "failed_payouts": {
+            "title": "Failed Payouts",
+            "type": "integer"
+          },
+          "failed_refunds": {
+            "title": "Failed Refunds",
+            "type": "integer"
+          },
+          "gigs_to_review": {
+            "title": "Gigs To Review",
+            "type": "integer"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/JobStatus"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "new_users_7d": {
+            "title": "New Users 7D",
+            "type": "integer"
+          },
+          "open_disputes": {
+            "title": "Open Disputes",
+            "type": "integer"
+          },
+          "open_reports": {
+            "title": "Open Reports",
+            "type": "integer"
+          },
+          "orders_7d": {
+            "title": "Orders 7D",
+            "type": "integer"
+          },
+          "orders_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Orders By Status",
+            "type": "object"
+          },
+          "payouts_waiting": {
+            "title": "Payouts Waiting",
+            "type": "integer"
+          },
+          "platform_revenue": {
+            "title": "Platform Revenue",
+            "type": "integer"
+          },
+          "published_gigs": {
+            "title": "Published Gigs",
+            "type": "integer"
+          },
+          "refunds_waiting": {
+            "title": "Refunds Waiting",
+            "type": "integer"
+          },
+          "release": {
+            "title": "Release",
+            "type": "string"
+          },
+          "sellers": {
+            "title": "Sellers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "release",
+          "currency",
+          "buyers",
+          "sellers",
+          "new_users_7d",
+          "published_gigs",
+          "orders_by_status",
+          "orders_7d",
+          "completed_amount",
+          "platform_revenue",
+          "gigs_to_review",
+          "open_disputes",
+          "open_reports",
+          "failed_refunds",
+          "failed_payouts",
+          "refunds_waiting",
+          "payouts_waiting",
+          "failed_payment_events_7d",
+          "errors_24h",
+          "jobs"
+        ],
+        "title": "Overview",
         "type": "object"
       },
       "PackageType": {
@@ -3059,6 +3558,17 @@
             "title": "Full Name",
             "type": "string"
           },
+          "lang": {
+            "default": "ru",
+            "description": "The language of the confirmation email",
+            "enum": [
+              "ru",
+              "ky",
+              "en"
+            ],
+            "title": "Lang",
+            "type": "string"
+          },
           "password": {
             "maxLength": 128,
             "minLength": 8,
@@ -3077,6 +3587,248 @@
         ],
         "title": "RegisterRequest",
         "type": "object"
+      },
+      "ReportCreate": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/ReportTarget"
+          }
+        },
+        "required": [
+          "target_type",
+          "target_id",
+          "reason"
+        ],
+        "title": "ReportCreate",
+        "type": "object"
+      },
+      "ReportCreated": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "ReportCreated",
+        "type": "object"
+      },
+      "ReportPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "total_pages": {
+            "title": "Total Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "total_pages"
+        ],
+        "title": "ReportPage",
+        "type": "object"
+      },
+      "ReportReason": {
+        "enum": [
+          "fraud",
+          "prohibited",
+          "offensive",
+          "copied",
+          "off_platform",
+          "other"
+        ],
+        "title": "ReportReason",
+        "type": "string"
+      },
+      "ReportResolution": {
+        "properties": {
+          "resolution": {
+            "description": "A note for other admins",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Resolution",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "resolved",
+              "dismissed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "resolution"
+        ],
+        "title": "ReportResolution",
+        "type": "object"
+      },
+      "ReportResponse": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "reporter_name": {
+            "title": "Reporter Name",
+            "type": "string"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "integer"
+          },
+          "subject_name": {
+            "title": "Subject Name",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "integer"
+          },
+          "target_type": {
+            "$ref": "#/components/schemas/ReportTarget"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "target_type",
+          "target_id",
+          "subject_id",
+          "excerpt",
+          "reason",
+          "created_at",
+          "reporter_name",
+          "subject_name"
+        ],
+        "title": "ReportResponse",
+        "type": "object"
+      },
+      "ReportStatus": {
+        "enum": [
+          "open",
+          "resolved",
+          "dismissed"
+        ],
+        "title": "ReportStatus",
+        "type": "string"
+      },
+      "ReportTarget": {
+        "enum": [
+          "gig",
+          "user",
+          "message"
+        ],
+        "title": "ReportTarget",
+        "type": "string"
       },
       "ResetPasswordRequest": {
         "properties": {
@@ -3444,6 +4196,38 @@
         "title": "SellerBalance",
         "type": "object"
       },
+      "SiteInfo": {
+        "description": "What the site needs to know about this deployment before anyone signs in.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "email_enabled": {
+            "description": "Emails are sent, so a forgotten password can be reset",
+            "title": "Email Enabled",
+            "type": "boolean"
+          },
+          "email_verification": {
+            "description": "New accounts must confirm their email address",
+            "title": "Email Verification",
+            "type": "boolean"
+          },
+          "test_payments": {
+            "description": "Payments are simulated: no money moves",
+            "title": "Test Payments",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currency",
+          "test_payments",
+          "email_verification",
+          "email_enabled"
+        ],
+        "title": "SiteInfo",
+        "type": "object"
+      },
       "SuspendRequest": {
         "properties": {
           "reason": {
@@ -3694,6 +4478,98 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/audit": {
+      "get": {
+        "operationId": "audit_log_api_v1_admin_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Audit Log",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories": {
+      "get": {
+        "description": "Every category, the hidden ones included.",
+        "operationId": "all_categories_api_v1_admin_categories_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryResponse"
+                  },
+                  "title": "Response All Categories Api V1 Admin Categories Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "All Categories",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/disputes": {
       "get": {
         "operationId": "list_disputes_api_v1_admin_disputes_get",
@@ -3871,6 +4747,108 @@
           }
         ],
         "summary": "Resolve Dispute",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/errors": {
+      "get": {
+        "operationId": "list_errors_api_v1_admin_errors_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Errors",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/errors/{error_id}": {
+      "delete": {
+        "description": "Take a fixed error off the list. It comes back if it happens again.",
+        "operationId": "dismiss_error_api_v1_admin_errors__error_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "error_id",
+            "required": true,
+            "schema": {
+              "title": "Error Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Dismiss Error",
         "tags": [
           "admin"
         ]
@@ -4203,6 +5181,168 @@
           }
         ],
         "summary": "Reject Gig",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/overview": {
+      "get": {
+        "operationId": "overview_api_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Overview",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports": {
+      "get": {
+        "operationId": "list_reports_api_v1_admin_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReportStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "open",
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Reports",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/{report_id}/resolve": {
+      "post": {
+        "description": "Close a report. Acting on it (rejecting the gig, suspending the user) is a separate step.",
+        "operationId": "resolve_report_api_v1_admin_reports__report_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportResolution"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Resolve Report",
         "tags": [
           "admin"
         ]
@@ -5060,6 +6200,40 @@
         "summary": "Update Category",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/client-errors": {
+      "post": {
+        "operationId": "report_client_error_api_v1_client_errors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientError"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Client Error",
+        "tags": [
+          "site"
         ]
       }
     },
@@ -7154,6 +8328,52 @@
         ]
       }
     },
+    "/api/v1/reports": {
+      "post": {
+        "operationId": "create_report_api_v1_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Report",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/api/v1/reviews": {
       "post": {
         "operationId": "create_review_api_v1_reviews_post",
@@ -7525,6 +8745,27 @@
         "summary": "Respond To Review",
         "tags": [
           "reviews"
+        ]
+      }
+    },
+    "/api/v1/site": {
+      "get": {
+        "operationId": "site_info_api_v1_site_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Site Info",
+        "tags": [
+          "site"
         ]
       }
     },

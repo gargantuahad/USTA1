@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -185,3 +187,46 @@ async def test_check_books_command(
     await db.commit()
     assert not await check_books()
     assert "PROBLEM: platform:escrow is" in capsys.readouterr().out
+
+
+async def test_editing_approved_content_needs_a_new_review(client: AsyncClient, market: Market) -> None:
+    gig, seller = market.gig, market.h["seller"]
+    url = f"{API}/gigs/{gig['id']}"
+    fields = ("type", "title", "description", "price", "delivery_time_days", "revisions", "features")
+    packages = [{key: package[key] for key in fields} for package in gig["packages"]]
+    same = {"title": gig["title"], "description": gig["description"], "tags": gig["tags"]}
+
+    async def edit(**changes: object) -> dict[str, Any]:
+        response = await client.patch(url, json={**same, **changes}, headers=seller)
+        assert response.status_code == 200, response.text
+        result: dict[str, Any] = response.json()
+        return result
+
+    # Saving the form without changes, or with a new price, keeps the gig published.
+    assert (await edit(packages=packages))["status"] == "active"
+    packages[0]["price"] += 1000
+    repriced = await edit(packages=packages)
+    assert (repriced["status"], repriced["packages"][0]["price"]) == ("active", packages[0]["price"])
+    assert repriced["packages"][0]["id"] == gig["packages"][0]["id"]  # orders keep their package
+
+    # New package texts were a way around moderation.
+    packages[0]["description"] = "Something the moderator never saw"
+    assert (await edit(packages=packages))["status"] == "pending_review"
+    await client.post(f"{API}/admin/gigs/{gig['id']}/approve", headers=market.h["admin"])
+    package_url = f"{url}/packages/{gig['packages'][0]['id']}"
+    await client.patch(package_url, json={"title": "Another sneaky text"}, headers=seller)
+    assert (await client.get(url, headers=seller)).json()["status"] == "pending_review"
+
+
+async def test_replacing_packages(client: AsyncClient, market: Market) -> None:
+    await place_order(client, market, "active")
+    url, seller = f"{API}/gigs/{market.gig['id']}", market.h["seller"]
+    new = {"type": "premium", "title": "All", "description": "In", "price": 900000, "delivery_time_days": 9}
+    changed = await client.patch(url, json={"packages": [new]}, headers=seller)
+    active = {p["type"]: p["is_active"] for p in changed.json()["packages"]}
+    assert active == {"basic": False, "premium": True}  # the ordered package is retired, not deleted
+    twice = await client.patch(url, json={"packages": [new, new]}, headers=seller)
+    assert twice.status_code == 400
+    premium = next(p for p in changed.json()["packages"] if p["type"] == "premium")
+    last = await client.delete(f"{url}/packages/{premium['id']}", headers=seller)
+    assert last.status_code == 409

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
@@ -12,6 +13,7 @@ class NotificationResponse(BaseModel):
     type: str
     title: str
     message: str
+    params: dict[str, Any] = {}
     is_read: bool
     read_at: datetime | None = None
     related_entity_type: str | None = None

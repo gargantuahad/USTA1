@@ -21,8 +21,16 @@ Currency = Annotated[str, AfterValidator(_platform_currency)]
 # --- Categories ---------------------------------------------------------------------------------
 
 
+class CategoryTranslations(BaseModel):
+    """The category's name in the other languages of the site; `name` is the Russian one."""
+
+    ky: str | None = Field(None, min_length=1, max_length=100)
+    en: str | None = Field(None, min_length=1, max_length=100)
+
+
 class CategoryBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
+    translations: CategoryTranslations = CategoryTranslations()
     slug: str = Field(..., min_length=1, max_length=100, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str | None = Field(None, max_length=2000)
     icon: str | None = Field(None, max_length=100)
@@ -37,6 +45,7 @@ class CategoryCreate(CategoryBase):
 
 class CategoryUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=100)
+    translations: CategoryTranslations | None = None
     slug: str | None = Field(None, min_length=1, max_length=100, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str | None = Field(None, max_length=2000)
     icon: str | None = Field(None, max_length=100)
@@ -136,6 +145,9 @@ class GigUpdate(BaseModel):
     faq: list[GigFAQItem] | None = Field(None, max_length=20)
     video_url: MediaUrl | None = None
     images: list[MediaUrl] | None = Field(None, max_length=8, description="Replaces all images")
+    packages: list[GigPackageCreate] | None = Field(
+        None, min_length=1, max_length=3, description="Replaces all packages, matched by type"
+    )
 
 
 class GigStatusUpdate(BaseModel):
@@ -201,6 +213,7 @@ class GigListItem(BaseModel):
     delivery_time_days: int
     tags: list[str]
     main_image: str | None = None
+    rejection_reason: str | None = Field(None, description="On rejected gigs, for their seller")
     seller: UserPublic
     created_at: datetime
 

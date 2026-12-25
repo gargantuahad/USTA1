@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import Select, delete, exists, func, or_, select, text, update
@@ -59,10 +59,27 @@ SELLER_GIG_TRANSITIONS: dict[GigStatus, frozenset[GigStatus]] = {
     GigStatus.ACTIVE: frozenset({GigStatus.PAUSED}),
     GigStatus.PAUSED: frozenset({GigStatus.ACTIVE}),
 }
-# Editing these fields on a published gig sends it back to moderation.
-MODERATED_FIELDS = frozenset(
-    {"title", "description", "short_description", "tags", "faq", "images", "video_url"}
-)
+
+
+def _moderated_content(gig: Gig) -> list[Any]:
+    """What a moderator approved: every text and picture buyers see. Prices and terms are the
+    seller's business. Needs packages and images loaded."""
+    return [
+        *(gig.title, gig.description, gig.short_description, gig.tags, gig.faq, gig.video_url),
+        [image.url for image in sorted(gig.images, key=lambda i: i.sort_order)],
+        sorted((p.type, p.title, p.description, p.features) for p in gig.packages if p.is_active),
+    ]
+
+
+async def _save_edit(db: DbSession, gig: Gig, before: list[Any], user: User) -> Gig:
+    """Commit an edit. If it changed approved content of a published gig, moderation comes first."""
+    await db.flush()
+    gig = await load_gig_detail(db, gig.id)
+    published = gig.status in (GigStatus.ACTIVE, GigStatus.PAUSED)
+    if published and user.role != UserRole.ADMIN and _moderated_content(gig) != before:
+        gig.status = GigStatus.PENDING_REVIEW
+    await db.commit()
+    return await load_gig_detail(db, gig.id)
 
 
 async def _get_owned_gig(db: DbSession, gig_id: int, user: User) -> Gig:
@@ -79,6 +96,11 @@ async def _ensure_category(db: DbSession, category_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
 
 
+def _require_distinct_types(packages: list[GigPackageCreate]) -> None:
+    if len({package.type for package in packages}) != len(packages):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Duplicate package type")
+
+
 def _package(data: GigPackageCreate, sort_order: int) -> GigPackage:
     return GigPackage(**data.model_dump(), sort_order=sort_order)
 
@@ -86,9 +108,7 @@ def _package(data: GigPackageCreate, sort_order: int) -> GigPackage:
 @router.post("", response_model=GigResponse, status_code=status.HTTP_201_CREATED)
 async def create_gig(gig_data: GigCreate, current_user: SellerUser, db: DbSession) -> Gig:
     await _ensure_category(db, gig_data.category_id)
-    package_types = [p.type for p in gig_data.packages]
-    if len(set(package_types)) != len(package_types):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Duplicate package type")
+    _require_distinct_types(gig_data.packages)
     await require_own_media(db, current_user.id, [*gig_data.images, gig_data.video_url])
 
     gig = Gig(
@@ -230,10 +250,12 @@ async def get_gig(gig_id: int, db: DbSession, viewer: OptionalUser) -> Gig:
 
 @router.patch("/{gig_id}", response_model=GigResponse)
 async def update_gig(gig_id: int, gig_data: GigUpdate, current_user: CurrentUser, db: DbSession) -> Gig:
-    gig = await _get_owned_gig(db, gig_id, current_user)
+    await _get_owned_gig(db, gig_id, current_user)
+    gig = await load_gig_detail(db, gig_id)
+    before = _moderated_content(gig)
     # An admin editing a seller's gig may keep the seller's own uploads.
     await require_own_media(db, gig.seller_id, [*(gig_data.images or []), gig_data.video_url])
-    data = gig_data.model_dump(exclude_unset=True, exclude={"images", "faq"})
+    data = gig_data.model_dump(exclude_unset=True, exclude={"images", "faq", "packages"})
     if "category_id" in data:
         await _ensure_category(db, data["category_id"])
     for field, value in data.items():
@@ -243,11 +265,33 @@ async def update_gig(gig_id: int, gig_data: GigUpdate, current_user: CurrentUser
     if gig_data.images is not None:
         await db.execute(delete(GigImage).where(GigImage.gig_id == gig.id))
         db.add_all(GigImage(gig_id=gig.id, url=url, sort_order=i) for i, url in enumerate(gig_data.images))
-    edited = gig_data.model_fields_set & MODERATED_FIELDS
-    if edited and current_user.role != UserRole.ADMIN and gig.status in (GigStatus.ACTIVE, GigStatus.PAUSED):
-        gig.status = GigStatus.PENDING_REVIEW
-    await db.commit()
-    return await load_gig_detail(db, gig.id)
+    if gig_data.packages is not None:
+        await _replace_packages(db, gig, gig_data.packages)
+    return await _save_edit(db, gig, before, current_user)
+
+
+async def _replace_packages(db: DbSession, gig: Gig, packages: list[GigPackageCreate]) -> None:
+    _require_distinct_types(packages)
+    old = {package.type: package for package in gig.packages}
+    for position, data in enumerate(packages):
+        package = old.pop(data.type, None)
+        if package is None:
+            db.add(GigPackage(gig_id=gig.id, **data.model_dump(), sort_order=position))
+            continue
+        for field, value in data.model_dump().items():
+            setattr(package, field, value)
+        package.sort_order = position
+    for package in old.values():
+        await _remove_package(db, package)
+
+
+async def _remove_package(db: DbSession, package: GigPackage) -> None:
+    has_orders = (await db.execute(select(exists().where(Order.package_id == package.id)))).scalar()
+    if has_orders:
+        # Orders keep a reference to their package (ON DELETE RESTRICT): retire it instead.
+        package.is_active = False
+    else:
+        await db.delete(package)
 
 
 @router.patch("/{gig_id}/status", response_model=GigResponse)
@@ -283,6 +327,8 @@ async def add_gig_package(
     gig_id: int, package_data: GigPackageCreate, current_user: CurrentUser, db: DbSession
 ) -> GigPackage:
     await _get_owned_gig(db, gig_id, current_user)
+    gig = await load_gig_detail(db, gig_id)
+    before = _moderated_content(gig)
     existing = await db.execute(select(func.count(GigPackage.id)).where(GigPackage.gig_id == gig_id))
     count = existing.scalar_one()
     duplicate = await db.execute(
@@ -296,7 +342,7 @@ async def add_gig_package(
     package = _package(package_data, sort_order=count)
     package.gig_id = gig_id
     db.add(package)
-    await db.commit()
+    await _save_edit(db, gig, before, current_user)
     return package
 
 
@@ -320,19 +366,21 @@ async def update_gig_package(
     db: DbSession,
 ) -> GigPackage:
     package = await _get_owned_package(db, gig_id, package_id, current_user)
+    gig = await load_gig_detail(db, gig_id)
+    before = _moderated_content(gig)
     for field, value in package_data.model_dump(exclude_unset=True).items():
         setattr(package, field, value)
-    await db.commit()
+    await _save_edit(db, gig, before, current_user)
     return package
 
 
 @router.delete("/{gig_id}/packages/{package_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_gig_package(gig_id: int, package_id: int, current_user: CurrentUser, db: DbSession) -> None:
     package = await _get_owned_package(db, gig_id, package_id, current_user)
-    has_orders = (await db.execute(select(exists().where(Order.package_id == package.id)))).scalar()
-    if has_orders:
-        # Orders keep a reference to their package (ON DELETE RESTRICT): retire it instead.
-        package.is_active = False
-    else:
-        await db.delete(package)
+    others = select(GigPackage.id).where(
+        GigPackage.gig_id == gig_id, GigPackage.id != package_id, GigPackage.is_active.is_(True)
+    )
+    if await db.scalar(others.limit(1)) is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A gig needs at least one package")
+    await _remove_package(db, package)
     await db.commit()

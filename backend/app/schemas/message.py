@@ -23,6 +23,8 @@ class MessageResponse(BaseModel):
     is_read: bool
     read_at: datetime | None = None
     attachments: list[str] = []
+    kind: str = Field("text", description="text, delivery or revision")
+    contacts_hidden: bool = Field(False, description="Contact details were cut out of the text")
     created_at: datetime
     updated_at: datetime
 

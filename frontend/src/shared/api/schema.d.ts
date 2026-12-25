@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit Log */
+        get: operations["audit_log_api_v1_admin_audit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All Categories
+         * @description Every category, the hidden ones included.
+         */
+        get: operations["all_categories_api_v1_admin_categories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/disputes": {
         parameters: {
             query?: never;
@@ -50,6 +87,43 @@ export interface paths {
         /** Resolve Dispute */
         post: operations["resolve_dispute_api_v1_admin_disputes__dispute_id__resolve_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Errors */
+        get: operations["list_errors_api_v1_admin_errors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/errors/{error_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Dismiss Error
+         * @description Take a fixed error off the list. It comes back if it happens again.
+         */
+        delete: operations["dismiss_error_api_v1_admin_errors__error_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -160,6 +234,60 @@ export interface paths {
          * @description Reject a gig waiting for review, or take down a published one.
          */
         post: operations["reject_gig_api_v1_admin_gigs__gig_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_admin_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Reports */
+        get: operations["list_reports_api_v1_admin_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/{report_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Report
+         * @description Close a report. Acting on it (rejecting the gig, suspending the user) is a separate step.
+         */
+        post: operations["resolve_report_api_v1_admin_reports__report_id__resolve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -439,6 +567,23 @@ export interface paths {
         head?: never;
         /** Update Category */
         patch: operations["update_category_api_v1_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Client Error */
+        post: operations["report_client_error_api_v1_client_errors_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/favorites": {
@@ -946,6 +1091,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Report */
+        post: operations["create_report_api_v1_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews": {
         parameters: {
             query?: never;
@@ -1059,6 +1221,23 @@ export interface paths {
         put?: never;
         /** Respond To Review */
         post: operations["respond_to_review_api_v1_reviews__review_id__response_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Site Info */
+        get: operations["site_info_api_v1_site_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1185,6 +1364,41 @@ export interface components {
             /** Total Pages */
             total_pages: number;
         };
+        /** AuditEntry */
+        AuditEntry: {
+            /** Action */
+            action: string;
+            /** Admin Name */
+            admin_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: number;
+            /** Target Id */
+            target_id: number;
+            /** Target Type */
+            target_type: string;
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditEntry"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
         /** Body_login_api_v1_auth_login_post */
         Body_login_api_v1_auth_login_post: {
             /** Client Id */
@@ -1231,6 +1445,8 @@ export interface components {
              * @default 0
              */
             sort_order?: number;
+            /** @default {} */
+            translations?: components["schemas"]["CategoryTranslations"];
         };
         /**
          * CategoryDetail
@@ -1269,6 +1485,8 @@ export interface components {
              * @default 0
              */
             sort_order?: number;
+            /** @default {} */
+            translations?: components["schemas"]["CategoryTranslations"];
             /**
              * Updated At
              * Format: date-time
@@ -1304,11 +1522,23 @@ export interface components {
              * @default 0
              */
             sort_order?: number;
+            /** @default {} */
+            translations?: components["schemas"]["CategoryTranslations"];
             /**
              * Updated At
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * CategoryTranslations
+         * @description The category's name in the other languages of the site; `name` is the Russian one.
+         */
+        CategoryTranslations: {
+            /** En */
+            en?: string | null;
+            /** Ky */
+            ky?: string | null;
         };
         /** CategoryUpdate */
         CategoryUpdate: {
@@ -1326,6 +1556,7 @@ export interface components {
             slug?: string | null;
             /** Sort Order */
             sort_order?: number | null;
+            translations?: components["schemas"]["CategoryTranslations"] | null;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -1352,6 +1583,16 @@ export interface components {
             /** Provider */
             provider: string;
             status: components["schemas"]["PaymentStatus"];
+        };
+        /**
+         * ClientError
+         * @description An error in the visitor's browser. No personal data: the path only, without its query.
+         */
+        ClientError: {
+            /** Message */
+            message: string;
+            /** Path */
+            path: string;
         };
         /**
          * DisputeOutcome
@@ -1427,6 +1668,53 @@ export interface components {
              * Format: email
              */
             email: string;
+            /**
+             * Lang
+             * @description The language of the email
+             * @default ru
+             * @enum {string}
+             */
+            lang?: "ru" | "ky" | "en";
+        };
+        /** ErrorPage */
+        ErrorPage: {
+            /** Items */
+            items: components["schemas"]["ErrorResponse"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** ErrorResponse */
+        ErrorResponse: {
+            /** Count */
+            count: number;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Location */
+            location: string;
+            /** Message */
+            message: string;
+            /** Release */
+            release: string;
+            /** Request Id */
+            request_id?: string | null;
+            /** Source */
+            source: string;
         };
         /**
          * EscrowStatus
@@ -1514,6 +1802,11 @@ export interface components {
             min_price?: number | null;
             /** Rating */
             rating: number;
+            /**
+             * Rejection Reason
+             * @description On rejected gigs, for their seller
+             */
+            rejection_reason?: string | null;
             /** Review Count */
             review_count: number;
             seller: components["schemas"]["UserPublic"];
@@ -1760,6 +2053,11 @@ export interface components {
              * @description Replaces all images
              */
             images?: string[] | null;
+            /**
+             * Packages
+             * @description Replaces all packages, matched by type
+             */
+            packages?: components["schemas"]["GigPackageCreate"][] | null;
             /** Requirements */
             requirements?: string | null;
             /** Short Description */
@@ -1775,6 +2073,26 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** JobStatus */
+        JobStatus: {
+            /** Error */
+            error?: string | null;
+            /** Every Seconds */
+            every_seconds: number;
+            /**
+             * Late
+             * @description Has not started for much longer than its interval
+             */
+            late: boolean;
+            /** Name */
+            name: string;
+            /** Ok */
+            ok?: boolean | null;
+            /** Result */
+            result?: number | null;
+            /** Started At */
+            started_at?: string | null;
         };
         /** MarkedRead */
         MarkedRead: {
@@ -1842,6 +2160,12 @@ export interface components {
              * @default []
              */
             attachments?: string[];
+            /**
+             * Contacts Hidden
+             * @description Contact details were cut out of the text
+             * @default false
+             */
+            contacts_hidden?: boolean;
             /** Content */
             content: string;
             /**
@@ -1853,6 +2177,12 @@ export interface components {
             id: number;
             /** Is Read */
             is_read: boolean;
+            /**
+             * Kind
+             * @description text, delivery or revision
+             * @default text
+             */
+            kind?: string;
             /** Order Id */
             order_id: number;
             /** Read At */
@@ -1912,6 +2242,13 @@ export interface components {
             is_read: boolean;
             /** Message */
             message: string;
+            /**
+             * Params
+             * @default {}
+             */
+            params?: {
+                [key: string]: unknown;
+            };
             /** Read At */
             read_at?: string | null;
             /** Related Entity Id */
@@ -2076,6 +2413,57 @@ export interface components {
         OrderUpdate: {
             /** Requirements */
             requirements: string;
+        };
+        /**
+         * Overview
+         * @description The state of the marketplace and of the platform behind it, on one page.
+         */
+        Overview: {
+            /** Buyers */
+            buyers: number;
+            /**
+             * Completed Amount
+             * @description Total of completed orders
+             */
+            completed_amount: number;
+            /** Currency */
+            currency: string;
+            /** Errors 24H */
+            errors_24h: number;
+            /** Failed Payment Events 7D */
+            failed_payment_events_7d: number;
+            /** Failed Payouts */
+            failed_payouts: number;
+            /** Failed Refunds */
+            failed_refunds: number;
+            /** Gigs To Review */
+            gigs_to_review: number;
+            /** Jobs */
+            jobs: components["schemas"]["JobStatus"][];
+            /** New Users 7D */
+            new_users_7d: number;
+            /** Open Disputes */
+            open_disputes: number;
+            /** Open Reports */
+            open_reports: number;
+            /** Orders 7D */
+            orders_7d: number;
+            /** Orders By Status */
+            orders_by_status: {
+                [key: string]: number;
+            };
+            /** Payouts Waiting */
+            payouts_waiting: number;
+            /** Platform Revenue */
+            platform_revenue: number;
+            /** Published Gigs */
+            published_gigs: number;
+            /** Refunds Waiting */
+            refunds_waiting: number;
+            /** Release */
+            release: string;
+            /** Sellers */
+            sellers: number;
         };
         /**
          * PackageType
@@ -2258,11 +2646,105 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
+            /**
+             * Lang
+             * @description The language of the confirmation email
+             * @default ru
+             * @enum {string}
+             */
+            lang?: "ru" | "ky" | "en";
             /** Password */
             password: string;
             /** @default buyer */
             role?: components["schemas"]["UserRole"];
         };
+        /** ReportCreate */
+        ReportCreate: {
+            /** Comment */
+            comment?: string | null;
+            reason: components["schemas"]["ReportReason"];
+            /** Target Id */
+            target_id: number;
+            target_type: components["schemas"]["ReportTarget"];
+        };
+        /** ReportCreated */
+        ReportCreated: {
+            /** Id */
+            id: number;
+            status: components["schemas"]["ReportStatus"];
+        };
+        /** ReportPage */
+        ReportPage: {
+            /** Items */
+            items: components["schemas"]["ReportResponse"][];
+            /** Limit */
+            limit: number;
+            /** Page */
+            page: number;
+            /** Total */
+            total: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /**
+         * ReportReason
+         * @enum {string}
+         */
+        ReportReason: "fraud" | "prohibited" | "offensive" | "copied" | "off_platform" | "other";
+        /** ReportResolution */
+        ReportResolution: {
+            /**
+             * Resolution
+             * @description A note for other admins
+             */
+            resolution: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "resolved" | "dismissed";
+        };
+        /** ReportResponse */
+        ReportResponse: {
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Excerpt */
+            excerpt: string;
+            /** Id */
+            id: number;
+            /** Order Id */
+            order_id?: number | null;
+            reason: components["schemas"]["ReportReason"];
+            /** Reporter Name */
+            reporter_name: string;
+            /** Resolution */
+            resolution?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+            status: components["schemas"]["ReportStatus"];
+            /** Subject Id */
+            subject_id: number;
+            /** Subject Name */
+            subject_name: string;
+            /** Target Id */
+            target_id: number;
+            target_type: components["schemas"]["ReportTarget"];
+        };
+        /**
+         * ReportStatus
+         * @enum {string}
+         */
+        ReportStatus: "open" | "resolved" | "dismissed";
+        /**
+         * ReportTarget
+         * @enum {string}
+         */
+        ReportTarget: "gig" | "user" | "message";
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
             /** New Password */
@@ -2389,6 +2871,29 @@ export interface components {
             /** Pending Payouts */
             pending_payouts: number;
         };
+        /**
+         * SiteInfo
+         * @description What the site needs to know about this deployment before anyone signs in.
+         */
+        SiteInfo: {
+            /** Currency */
+            currency: string;
+            /**
+             * Email Enabled
+             * @description Emails are sent, so a forgotten password can be reset
+             */
+            email_enabled: boolean;
+            /**
+             * Email Verification
+             * @description New accounts must confirm their email address
+             */
+            email_verification: boolean;
+            /**
+             * Test Payments
+             * @description Payments are simulated: no money moves
+             */
+            test_payments: boolean;
+        };
         /** SuspendRequest */
         SuspendRequest: {
             /** Reason */
@@ -2493,6 +2998,58 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    audit_log_api_v1_admin_audit_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    all_categories_api_v1_admin_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"][];
+                };
+            };
+        };
+    };
     list_disputes_api_v1_admin_disputes_get: {
         parameters: {
             query?: {
@@ -2580,6 +3137,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DisputeResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_errors_api_v1_admin_errors_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_error_api_v1_admin_errors__error_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                error_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2762,6 +3380,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GigResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_admin_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    list_reports_api_v1_admin_reports_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                status?: components["schemas"]["ReportStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_report_api_v1_admin_reports__report_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportResolution"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3346,6 +4052,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CategoryResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_client_error_api_v1_client_errors_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientError"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4514,6 +5251,39 @@ export interface operations {
             };
         };
     };
+    create_report_api_v1_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_review_api_v1_reviews_post: {
         parameters: {
             query?: never;
@@ -4743,6 +5513,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    site_info_api_v1_site_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteInfo"];
                 };
             };
         };

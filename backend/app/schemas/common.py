@@ -1,4 +1,4 @@
-from typing import Annotated, Any, Generic, Self, TypeVar
+from typing import Annotated, Any, Generic, Literal, Self, TypeVar
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
@@ -6,6 +6,9 @@ from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from app.core.config import settings
 
 T = TypeVar("T")
+
+# The languages of the site (frontend/src/shared/i18n/config.ts).
+Language = Literal["ru", "ky", "en"]
 
 
 def _check_media_url(url: str) -> str:

@@ -100,6 +100,7 @@ async def create_review(review_data: ReviewCreate, current_user: CurrentUser, db
         type="new_review",
         title="New Review Received",
         message=f"You received a {review_data.rating}-star review for '{order.gig.title}'",
+        params={"rating": review_data.rating, "gig": order.gig.title},
         entity_type="review",
         entity_id=review.id,
         action_url=f"/gigs/{order.gig_id}",

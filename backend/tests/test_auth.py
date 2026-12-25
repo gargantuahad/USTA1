@@ -51,7 +51,7 @@ async def test_register_verify_login_me(client: AsyncClient, outbox: CapturingEm
     assert await login(client, "aida@example.com") == 403
 
     token = outbox.token_from_last("aida@example.com")
-    assert outbox.sent[-1].body.startswith("Welcome")
+    assert outbox.sent[-1].body.startswith("Добро пожаловать")
     verified = await client.post(f"{API}/auth/verify-email", json={"token": token})
     assert verified.status_code == 200, verified.text
     # Single use.

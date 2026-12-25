@@ -37,6 +37,7 @@ def gig_list_item(gig: Gig) -> GigListItem:
         delivery_time_days=gig.delivery_time_days,
         tags=gig.tags,
         main_image=gig.images[0].url if gig.images else None,
+        rejection_reason=gig.rejection_reason,
         seller=UserPublic.model_validate(gig.seller),
         created_at=gig.created_at,
     )

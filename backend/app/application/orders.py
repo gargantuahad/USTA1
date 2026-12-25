@@ -10,6 +10,7 @@ sent to the payment provider by the worker (app/worker.py).
 
 import enum
 from datetime import timedelta
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from app.application import ledger
+from app.application.contact_filter import hide_contacts
 from app.application.notifications import notify
 from app.core.config import settings
 from app.domain.marketplace import (
@@ -53,6 +55,8 @@ class Action(enum.StrEnum):
 
 
 S = OrderStatus
+# The one cancellation reason the platform writes itself; the site translates it.
+NOT_PAID_IN_TIME = "Not paid in time"
 IN_PROGRESS = frozenset({S.ACTIVE, S.DELIVERED, S.REVISION})
 
 # (action, actor) -> (allowed starting states, resulting state).
@@ -141,13 +145,16 @@ def _order_url(order: Order) -> str:
     return f"/orders/{order.id}"
 
 
-def _notify_order(db: AsyncSession, order: Order, user_id: int, type: str, title: str, message: str) -> None:
+def _notify_order(
+    db: AsyncSession, order: Order, user_id: int, type: str, title: str, message: str, **params: Any
+) -> None:
     notify(
         db,
         user_id=user_id,
         type=type,
         title=title,
         message=message,
+        params={"order": order.id, "gig": order.gig.title, **params},
         entity_type="order",
         entity_id=order.id,
         action_url=_order_url(order),
@@ -189,18 +196,26 @@ async def _request_refund(db: AsyncSession, order: Order, amount: int, reason: s
 # --- Actions -------------------------------------------------------------------------------
 
 
+def order_message(
+    order: Order, sender_id: int, content: str, attachments: list[str], kind: str = "text"
+) -> Message:
+    """A message from one party of the order to the other, with contact details cut out."""
+    text, hidden = hide_contacts(content)
+    return Message(
+        order_id=order.id,
+        sender_id=sender_id,
+        receiver_id=order.seller_id if sender_id == order.buyer_id else order.buyer_id,
+        content=text,
+        attachments=attachments,
+        kind=kind,
+        contacts_hidden=hidden,
+    )
+
+
 def deliver(db: AsyncSession, order: Order, user: User, message: str, attachments: list[str]) -> None:
     apply(order, Action.DELIVER, actor_for(order, user))
     order.delivered_at = utcnow()
-    db.add(
-        Message(
-            order_id=order.id,
-            sender_id=order.seller_id,
-            receiver_id=order.buyer_id,
-            content=message,
-            attachments=attachments,
-        )
-    )
+    db.add(order_message(order, order.seller_id, message, attachments, kind="delivery"))
     _notify_order(
         db,
         order,
@@ -219,15 +234,7 @@ def request_revision(
         raise OrderError("No revisions left on this package")
     apply(order, Action.REQUEST_REVISION, actor)
     order.revision_count += 1
-    db.add(
-        Message(
-            order_id=order.id,
-            sender_id=order.buyer_id,
-            receiver_id=order.seller_id,
-            content=f"Revision requested: {message}",
-            attachments=attachments,
-        )
-    )
+    db.add(order_message(order, order.buyer_id, message, attachments, kind="revision"))
     _notify_order(
         db,
         order,
@@ -281,6 +288,7 @@ async def auto_complete(db: AsyncSession, order: Order) -> None:
             "order_auto_completed",
             "Order Completed Automatically",
             f"Order #{order.id} was completed {settings.AUTO_RELEASE_DAYS} days after delivery.",
+            days=settings.AUTO_RELEASE_DAYS,
         )
 
 
@@ -288,7 +296,7 @@ async def expire(db: AsyncSession, order: Order) -> None:
     """Cancel an order nobody paid for."""
     apply(order, Action.CANCEL, Actor.SYSTEM)
     order.cancelled_at = utcnow()
-    order.cancellation_reason = "Not paid in time"
+    order.cancellation_reason = NOT_PAID_IN_TIME
     await _cancel_pending_payments(db, order)
 
 
@@ -344,12 +352,13 @@ async def open_dispute(db: AsyncSession, order: Order, user: User, reason: str) 
         notify(
             db,
             user_id=admin_id,
-            type="dispute_opened",
+            type="dispute_to_review",
             title="New Dispute Opened",
             message=f"Dispute opened for order #{order.id}: {reason[:100]}",
+            params={"order": order.id, "reason": reason[:100]},
             entity_type="dispute",
             entity_id=dispute.id,
-            action_url=f"/admin/disputes/{dispute.id}",
+            action_url="/admin/disputes",
         )
     return dispute
 
@@ -369,7 +378,7 @@ async def resolve_dispute(
     if outcome == DisputeOutcome.REFUND:
         apply(order, Action.RESOLVE_DISPUTE, Actor.ADMIN, target=S.CANCELLED)
         order.cancelled_at = now
-        order.cancellation_reason = f"Dispute resolved: {resolution}"
+        order.cancellation_reason = resolution
         order.escrow_status = EscrowStatus.REFUNDED
         refund_amount = order.amount
         await _request_refund(db, order, refund_amount, f"Dispute #{dispute.id}: {resolution}")
@@ -404,4 +413,5 @@ async def resolve_dispute(
             "dispute_resolved",
             "Dispute Resolved",
             f"The dispute on order #{order.id} was resolved: {outcome}",
+            outcome=outcome.value,
         )

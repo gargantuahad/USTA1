@@ -9,6 +9,7 @@ import asyncio
 import logging
 import re
 import time
+import traceback
 import uuid
 from collections.abc import Awaitable
 
@@ -20,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.rate_limit import limiter
+from app.application.errors import record_error
 from app.core.config import settings
 from app.core.logging import request_id
 from app.db.session import engine
@@ -46,6 +48,13 @@ def route_template(scope: Scope) -> str | None:
         return None
     path: str = scope["path"]
     return path[: len(path) - len(filled)] + template if path.endswith(filled) else None
+
+
+def _describe(exc: Exception) -> str:
+    frames = traceback.extract_tb(exc.__traceback__)
+    ours = [f for f in frames if "/app/" in f.filename and "site-packages" not in f.filename]
+    frame = (ours or frames)[-1]
+    return f"{type(exc).__name__} in {frame.name} ({frame.filename.rsplit('/', 1)[-1]}:{frame.lineno})"
 
 
 class RequestContextMiddleware:
@@ -77,6 +86,11 @@ class RequestContextMiddleware:
 
         try:
             await self.app(scope, receive, send_with_id)
+        except Exception as exc:
+            where = f"{scope['method']} {route_template(scope) or scope['path']}"
+            # The type and place, not the message: that can quote what the user sent.
+            await record_error("api", _describe(exc), where, rid)
+            raise
         finally:
             if scope["path"] not in HEALTH_PATHS or status != 200:
                 client = scope.get("client")

@@ -1,4 +1,5 @@
-"""Outgoing email. SMTP when SMTP_HOST is set, otherwise written to the log (development)."""
+"""Outgoing email. SMTP when SMTP_HOST is set. Without it, emails are written to the log in
+development and dropped when deployed (their links would let a log reader into accounts)."""
 
 import logging
 import smtplib
@@ -29,6 +30,11 @@ class LogEmailSender:
         logger.warning("Email not sent (no SMTP_HOST). To: %s | %s\n%s", email.to, email.subject, email.body)
 
 
+class DisabledEmailSender:
+    async def send(self, email: Email) -> None:
+        logger.warning("Email dropped, SMTP_HOST is not set: %s", email.subject)
+
+
 class SmtpEmailSender:
     async def send(self, email: Email) -> None:
         await run_in_threadpool(self._send_sync, email)
@@ -50,7 +56,9 @@ class SmtpEmailSender:
 
 def get_email_sender() -> EmailSender:
     """FastAPI dependency; tests override it to capture emails."""
-    return SmtpEmailSender() if settings.SMTP_HOST else LogEmailSender()
+    if settings.SMTP_HOST:
+        return SmtpEmailSender()
+    return LogEmailSender() if settings.email_enabled else DisabledEmailSender()
 
 
 async def send_safely(sender: EmailSender, email: Email) -> None:

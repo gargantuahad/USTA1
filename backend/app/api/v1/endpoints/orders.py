@@ -159,6 +159,7 @@ async def create_order(
         type="new_order",
         title="New Order Received",
         message=f"You have a new order for '{gig.title}'",
+        params={"order": order.id, "gig": gig.title},
         entity_type="order",
         entity_id=order.id,
         action_url=f"/orders/{order.id}",

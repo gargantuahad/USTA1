@@ -7,15 +7,20 @@ POSTGRES_DB, so the tests can never truncate a development database by accident.
 import os
 
 os.environ["POSTGRES_DB"] = os.environ.get("TEST_POSTGRES_DB", "usta_test")
+# DATABASE_URL would win over POSTGRES_DB; a hosted database must never be reachable from tests.
+os.environ.pop("DATABASE_URL", None)
+os.environ.pop("DATABASE_URL_UNPOOLED", None)
 # Uploads go to a fresh temporary directory, never to backend/media.
 import tempfile
 
 os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="usta-test-media-")
 
 import re
+import time
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import asyncpg
@@ -40,6 +45,7 @@ PASSWORD = "correct-horse-battery"
 
 
 async def _recreate_database() -> None:
+    assert not (settings.DATABASE_URL or settings.DATABASE_URL_UNPOOLED), "refusing to use DATABASE_URL"
     assert settings.POSTGRES_DB.endswith("_test"), "refusing to use a non-test database"
     conn = await asyncpg.connect(
         host=settings.POSTGRES_SERVER,
@@ -96,6 +102,9 @@ def no_rate_limits(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def rate_limits(no_rate_limits: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", True)
+    # The counters' clock stands still, or a test that crosses a window boundary would fail.
+    now = time.time()
+    monkeypatch.setattr("app.api.rate_limit.time", SimpleNamespace(time=lambda: now))
 
 
 @pytest.fixture(autouse=True)

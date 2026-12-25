@@ -4,7 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from app.domain.user import User, UserRole, UserStatus
-from app.schemas.common import MediaUrl, ShortText
+from app.schemas.common import Language, MediaUrl, ShortText
 
 PUBLIC_NAME_FALLBACK = "Usta user"
 
@@ -100,6 +100,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     full_name: str = Field(..., min_length=1, max_length=255)
     role: UserRole = UserRole.BUYER
+    lang: Language = Field("ru", description="The language of the confirmation email")
 
     @field_validator("role")
     @classmethod
@@ -114,6 +115,7 @@ Password = Field(..., min_length=8, max_length=128)
 
 class EmailRequest(BaseModel):
     email: EmailStr
+    lang: Language = Field("ru", description="The language of the email")
 
 
 class TokenRequest(BaseModel):
