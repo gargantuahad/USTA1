@@ -138,7 +138,10 @@ def _deployed(**overrides: object) -> Settings:
 def test_production_settings_are_checked() -> None:
     good = _deployed()
     assert good.is_deployed and not good.docs_enabled
-    assert good.ALLOWED_HOSTS == ["api.usta.kg"]
+    assert good.allowed_hosts == ["api.usta.kg"]
+    # Vercel's scheduler calls a release by its own address.
+    on_vercel = _deployed(VERCEL_URL="usta-abc123.vercel.app")
+    assert on_vercel.allowed_hosts == ["api.usta.kg", "usta-abc123.vercel.app"]
     for bad in (
         {"SECRET_KEY": "short"},
         {"POSTGRES_PASSWORD": "postgres"},

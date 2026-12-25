@@ -79,7 +79,7 @@ if settings.BACKEND_CORS_ORIGINS:
     )
 
 # Reject requests for host names this API does not serve (health checks excepted).
-app.add_middleware(HostCheckMiddleware, allowed_hosts=list(settings.ALLOWED_HOSTS))
+app.add_middleware(HostCheckMiddleware, allowed_hosts=settings.allowed_hosts)
 # Request ID and one log line per request, including those rejected above.
 app.add_middleware(RequestContextMiddleware)
 # Added last so it runs first: take the client address from X-Forwarded-For, but only when the

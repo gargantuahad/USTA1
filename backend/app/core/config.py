@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     # Host headers the API answers to (TrustedHostMiddleware). "*" only in local/test.
     ALLOWED_HOSTS: Annotated[list[str] | str, BeforeValidator(parse_list)] = ["*"]
+    # Set by Vercel: the address of this very release, under which its scheduler calls the API.
+    VERCEL_URL: str = ""
     # Addresses or networks (CIDR) of the proxies in front of the API: the load balancer and
     # the web app servers, whose /api/v1 rewrite forwards every browser request. Only their
     # X-Forwarded-For header is believed. Without this every user shares one rate-limit
@@ -213,6 +215,10 @@ class Settings(BaseSettings):
     @property
     def docs_enabled(self) -> bool:
         return self.ENABLE_DOCS if self.ENABLE_DOCS is not None else not self.is_deployed
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return [*self.ALLOWED_HOSTS, *([self.VERCEL_URL] if self.VERCEL_URL else [])]
 
     @property
     def media_base_url(self) -> str:

@@ -77,7 +77,7 @@ apply from the next release. Everything is described in `backend/.env.example` a
 | `ENVIRONMENT` | `staging` |
 | `SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET`, `CRON_SECRET` | random, made with `openssl rand -hex 32` |
 | `FRONTEND_URL`, `SITE_URL`, `BACKEND_CORS_ORIGINS` | the public address |
-| `ALLOWED_HOSTS` | the public host name, and `*.services.vercel-infra.com`: the name under which the site calls the API inside Vercel |
+| `ALLOWED_HOSTS` | the public host name, and `*.services.vercel-infra.com`: the name under which the site calls the API inside Vercel. The address of each release, which the hourly schedule calls, is added by itself |
 | `RATE_LIMIT_BACKEND` | `postgres` |
 | `MEDIA_STORAGE`, `MEDIA_PUBLIC_URL` | `vercel_blob` and the store's public address |
 | `UPLOAD_MAX_BYTES` | `4000000`: Vercel refuses requests above 4.5 MB (the browser scales photos down first) |
