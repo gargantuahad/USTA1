@@ -19,3 +19,5 @@ backend/tests
 frontend/e2e
 frontend/test-results
 frontend/playwright-report
+# Tool settings only. With this file present Vercel installs from it and skips requirements.txt.
+backend/pyproject.toml
